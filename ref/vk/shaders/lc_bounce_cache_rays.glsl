@@ -33,11 +33,11 @@ vec3 lcCacheUnpackBaseColor(uint packed_color)
     return vec3(mantissa) * exp2(float(packed_color >> 18u) - 21.0);
 }
 
-vec3 lcCacheBounceDirection(ivec2 pix, int ray, vec3 normal)
+vec3 lcCacheBounceDirection(ivec2 pix, int ray, vec3 normal, uint frame)
 {
     int noise_texture = int(ubo.ubo.blue_noise_2d_texture);
     ivec2 size = textureSize(textures[noise_texture], 0);
-    uint hash = xxhash32(ubo.ubo.frame_counter);
+    uint hash = xxhash32(frame);
     ivec2 shift = ivec2(int(hash & 65535u), int(hash >> 16u)) % size;
     ivec2 offset = ivec2(ray & 1, ray >> 1);
     vec2 jitter = texelFetch(textures[noise_texture], (2 * pix + shift + offset) % size, 0).rg;

@@ -29,21 +29,7 @@ layout(set = 0, binding = 14, r32f) uniform writeonly image2D out_temporal_gi_di
 const float GI_SH_MAX_HISTORY = 8.0;
 const float GI_SH_MIN_NORMAL_DOT = 0.9;
 
-// Perceptual anti-lag: make GI react immediately to strong local direct flashes.
-// Both thresholds operate on linear, unexposed direct diffuse lighting.
-const float GI_DIRECT_RELATIVE_RESET_MIN = 0.25;
-const float GI_DIRECT_RELATIVE_RESET_MAX = 0.75;
-const float GI_DIRECT_ABSOLUTE_RESET_MIN = 0.02;
-const float GI_DIRECT_ABSOLUTE_RESET_MAX = 0.10;
-
-float directHistoryConfidence(float current_luma, float previous_luma) {
-    if (current_luma < 0.0) return 0.0;
-    float delta = abs(current_luma - previous_luma);
-    float relative_delta = delta / max(max(current_luma, previous_luma), GI_DIRECT_ABSOLUTE_RESET_MIN);
-    float reset = smoothstep(GI_DIRECT_RELATIVE_RESET_MIN, GI_DIRECT_RELATIVE_RESET_MAX, relative_delta)
-        * smoothstep(GI_DIRECT_ABSOLUTE_RESET_MIN, GI_DIRECT_ABSOLUTE_RESET_MAX, delta);
-    return 1.0 - reset;
-}
+#include "gi_direct_history.glsl"
 
 bool validSH(SH value) {
     return !any(isnan(value.shY)) && !any(isinf(value.shY)) &&

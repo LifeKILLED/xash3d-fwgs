@@ -60,7 +60,7 @@ void updatePixel(ivec2 pix)
         vec3 position, normal;
         lightcacheSurface(lightcacheIndex(pix), position, normal);
         for (int i = 0; i < 4; ++i) {
-            ids[i] = float(traceCacheRay(position, lcCacheBounceDirection(pix, i, normal), normals[i], colors[i]));
+            ids[i] = float(traceCacheRay(position, lcCacheBounceDirection(pix, i, normal, ubo.ubo.frame_counter), normals[i], colors[i]));
         }
     }
 
