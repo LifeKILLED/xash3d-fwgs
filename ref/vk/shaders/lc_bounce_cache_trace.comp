@@ -1,0 +1,70 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_nonuniform_qualifier : enable
+
+#define RAY_QUERY
+#define GLSL
+#include "ray_interop.h"
+#undef GLSL
+
+#include "lc_scene.glsl"
+#include "ray_kusochki.glsl"
+#include "rt_geometry.glsl"
+#include "ray_lightmap.glsl"
+#include "lc_trace.glsl"
+#include "lightcache_dispatch.glsl"
+#include "lc_bounce_cache_rays.glsl"
+
+layout(set = 0, binding = 20, rgba32f) uniform writeonly image2D out_lc_bounce_ids;
+layout(set = 0, binding = 21, rgba32f) uniform writeonly image2D out_lc_bounce_normals0;
+layout(set = 0, binding = 22, rgba32f) uniform writeonly image2D out_lc_bounce_colors0;
+
+int traceCacheRay(vec3 position, vec3 direction, out uint packed_normal, out uint packed_color)
+{
+    packed_normal = 0u;
+    packed_color = 0u;
+    rayQueryEXT query;
+    lcTraceRay(query, position, direction);
+    if (rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
+        return 0;
+
+    vec4 uv = rayLightmapUV(query);
+    if (uv.w == 0.0)
+        return LC_CACHE_BOUNCE_SKY;
+
+    uint id = uv.z > 0.0 ? lightcacheLookup(uv.xy) : 0u;
+    if (id == 0u)
+        return 0;
+
+    Geometry geometry = readHitGeometry(query, 0.0, rayQueryGetIntersectionBarycentricsEXT(query, true));
+    Material material = getKusok(geometry.kusok_index).material;
+    ModelHeader model = getModelHeader(rayQueryGetIntersectionInstanceIdEXT(query, true));
+    vec3 color = textureLod(textures[nonuniformEXT(material.tex_base_color)], geometry.uv, 2.0).rgb
+        * material.base_color.rgb * model.color.rgb;
+    if ((ubo.ubo.debug_flags & DEBUG_FLAG_WHITE_FURNACE) != 0u)
+        color = vec3(1);
+
+    packed_normal = lcCachePackNormal(normalEncode(geometry.normal_geometry));
+    packed_color = lcCachePackBaseColor(color);
+    return int(id);
+}
+
+void updatePixel(ivec2 pix)
+{
+    vec4 ids = vec4(0);
+    uvec4 normals = uvec4(0), colors = uvec4(0);
+
+    if (lightcacheValidPixel(pix) && !lightcacheUpdateDisabled()) {
+        vec3 position, normal;
+        lightcacheSurface(lightcacheIndex(pix), position, normal);
+        for (int i = 0; i < 4; ++i) {
+            ids[i] = float(traceCacheRay(position, lcCacheBounceDirection(pix, i, normal), normals[i], colors[i]));
+        }
+    }
+
+    imageStore(out_lc_bounce_ids, pix, ids);
+    imageStore(out_lc_bounce_normals0, pix, vec4(normals));
+    imageStore(out_lc_bounce_colors0, pix, vec4(colors));
+}

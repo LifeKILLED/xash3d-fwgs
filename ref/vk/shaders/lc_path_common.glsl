@@ -1,22 +1,7 @@
 #ifndef LC_PATH_COMMON_GLSL
 #define LC_PATH_COMMON_GLSL
 
-// Both path passes use the same alpha-test policy and ray interval.
-void lcTraceRay(rayQueryEXT query, vec3 origin, vec3 direction)
-{
-    rayQueryInitializeEXT(query, tlas, gl_RayFlagsCullFrontFacingTrianglesEXT,
-        GEOMETRY_BIT_OPAQUE | GEOMETRY_BIT_ALPHA_TEST, origin, 0.0, direction, 10000.0);
-
-    while (rayQueryProceedEXT(query)) {
-        AlphaCandidateGeometry geometry = readCandidateAlphaGeometry(query);
-        uint texture_id = getKusok(geometry.kusok_index).material.tex_base_color;
-
-        // Sky uses a sentinel material ID, not an index into textures.
-        if (texture_id == TEX_BASE_SKYBOX ||
-            textureLod(textures[nonuniformEXT(texture_id)], geometry.uv, 2.0).a >= 0.1)
-            rayQueryConfirmIntersectionEXT(query);
-    }
-}
+#include "lc_trace.glsl"
 
 // Validate the actual donor, including any permutation/parallax displacement.
 // A failed optional displacement must leave the ordinary history available.
@@ -35,7 +20,7 @@ bool lcHistoryDonorValid(ivec2 pixel, int scale, ivec2 source)
 }
 
 // Version the seed + reservoir estimator together on shader reload.
-const float LC_PATH_HISTORY_VERSION = 3.0;
+const float LC_PATH_HISTORY_VERSION = 5.0;
 
 bool lcPathSeedMetadataValid(vec4 metadata)
 {

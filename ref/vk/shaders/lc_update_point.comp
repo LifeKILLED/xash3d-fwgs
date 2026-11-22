@@ -9,7 +9,6 @@
 
 #define RAY_QUERY
 
-layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 20, rgba16f) uniform writeonly image2D out_lc_point_sh1;
 layout(set = 0, binding = 21, rgba16f) uniform writeonly image2D out_lc_point_sh2;
 

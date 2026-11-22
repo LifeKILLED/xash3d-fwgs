@@ -2,12 +2,12 @@
 #define RAY_LIGHTMAP_GLSL
 // Reuse the committed intersection; obtaining UV requires no additional ray.
 vec4 rayLightmapUV(rayQueryEXT rq) {
-    ModelHeader model = getModelHeader(rayQueryGetIntersectionInstanceIdEXT(rq, true));
     int ko = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
-    // W carries the exact per-surface material index (+1 reserves zero for a miss).
-    if (model.lightmap_uv_valid != 0u) return vec4(model.lightmap_uv, 1, float(ko + 1));
     Kusok k = getKusok(ko);
+    // W carries the material index + 1. For a committed hit, zero identifies sky.
     if (k.material.tex_base_color == TEX_BASE_SKYBOX) return vec4(0);
+    ModelHeader model = getModelHeader(rayQueryGetIntersectionInstanceIdEXT(rq, true));
+    if (model.lightmap_uv_valid != 0u) return vec4(model.lightmap_uv, 1, float(ko + 1));
     uint base = k.index_offset + uint(rayQueryGetIntersectionPrimitiveIndexEXT(rq, true)) * 3u;
     vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, true);
     vec2 a = GET_VERTEX(uint(getIndex(base)) + k.vertex_offset).lm_tc;

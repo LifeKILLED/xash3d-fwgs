@@ -11,6 +11,24 @@
 	"lc_update_polygon": {
 		"comp": "lc_update_polygon"
 	},
+	"lc_bounce_cache_trace": {
+		"comp": "lc_bounce_cache_trace"
+	},
+	"lc_bounce_cache_transfer1": {
+		"comp": "lc_bounce_cache_transfer1"
+	},
+	"lc_bounce_cache_transfer2": {
+		"comp": "lc_bounce_cache_transfer2"
+	},
+	"lc_bounce_cache_transfer3": {
+		"comp": "lc_bounce_cache_transfer3"
+	},
+	"lc_bounce_cache_transfer4": {
+		"comp": "lc_bounce_cache_transfer4"
+	},
+	"lc_bounce_cache_finalize": {
+		"comp": "lc_bounce_cache_finalize"
+	},
 	"primary_ray": {
 		"comp": "ray_primary"
 	},

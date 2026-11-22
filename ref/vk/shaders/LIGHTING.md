@@ -20,7 +20,12 @@ not compiled into this graph.
   pixel. There is no direct-light history or final lighting blur.
 - Cache: CPU uploads surface ranges on initialization and brush transforms each
   frame. GPU clear/raster passes prepare the lightmap geometry, then point and
-  polygon passes refresh its RGB lighting. This retains the source experiment's
+  polygon passes refresh its direct diffuse SH. A blue-noise ray pass records
+  lightmap hits, four SH transfers reuse those hits, and a final pass combines
+  current direct SH with indirect SH accumulated at the same lightmap texel.
+  The combined SH is shared by diffuse GI, reflection and refraction. Four rays
+  sample a 2x2 joint UV blue-noise block per texel, with one shared random shift
+  per frame. Indirect history is set in `lc_bounce_cache_config.glsl`. The cache retains its
   512x512 cache for lightmap page zero and its studio-model lightmap lookup.
   Spotlights use the uploaded surface-to-light direction, matching direct lighting.
   Environment lights (sun) use sky visibility; on a miss, alpha-tested occluders
@@ -30,8 +35,9 @@ not compiled into this graph.
   two switchable bilateral SH blur passes → SH projection onto the shading normal
   from the normal map. The compositor reads that resolved irradiance directly.
   There is no temporal accumulation of resolved diffuse RGB.
-  Paths ending at a sky brush or missing geometry sample the skybox, weighted
-  by the accumulated path throughput, so the sky also supplies diffuse GI.
+  Each screen-space GI sample traces one segment and shades its hit with the
+  combined lightmap. Both cache and screen-space GI sample the skybox on
+  a sky brush. Ray misses and other hits without a cache texel contribute zero.
   SH history uses a bilinear previous-frame footprint validated against geometric
   normals and previous surface positions, with explicit age and frame stamps.
   Normal maps do not gate or modify the coefficient history. The 8-frame
@@ -69,7 +75,8 @@ not compiled into this graph.
   emissive/translucent composition, exposure and debug views. Normal output remains
   linear HDR until `bloom_composite.comp` applies bloom and the output curve.
 
-`rt_bounces` controls diffuse path depth. `rt_denoise_gi_by_sh` and
+`rt_bounces 0` disables screen-space diffuse GI and positive values enable it.
+`rt_denoise_gi_by_sh` and
 `rt_spatial_reconstruction` default to 1; existing saved values are respected.
 Set both to 1 when testing the complete spatial denoising chain with an old
 configuration.

@@ -10,8 +10,6 @@
 
 #define RAY_QUERY
 #define RAY_BOUNCE
-#define LIGHTCACHE_SHADING_NORMAL
-
 layout(local_size_x = 8, local_size_y = 8) in;
 
 #include "lc_scene.glsl"
@@ -39,67 +37,37 @@ layout(set = 0, binding = 53, rgba16f) uniform readonly image2D prev_normals_gs;
 #include "lc_independent.glsl"
 #include "lc_path_common.glsl"
 
-bool traceBounce(vec3 origin, vec3 direction, out RayPayloadPrimary payload, out vec4 uv)
-{
-    uv = vec4(0);
-
-    rayQueryEXT rq;
-    lcTraceRay(rq, origin, direction);
-    if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
-        return false;
-
-    primaryRayHit(rq, payload);
-    if (payload.hit_t.w <= 0.0)
-        return false;
-
-    uv = rayLightmapUV(rq);
-
-    return true;
-}
-
-// A seed identifies every random dimension of the complete variable-length path.
-// It never depends on the replay frame or receiving pixel.
+// History replays the direction from this seed against the current light cache.
 vec3 tracePath(uint seed, vec3 P, vec3 G, out vec3 first_direction, out float first_distance)
 {
-    vec3 color = vec3(0), throughput = vec3(1);
-    first_direction = vec3(0);
+    vec3 random = rand3_f01(uvec3(seed, 0u, 0x1cb0u));
+    float z = 2.0 * random.x - 1.0;
+    float phi = 6.28318530718 * random.y;
+    float radius = sqrt(max(0.0, 1.0 - z * z));
+    vec3 direction = vec3(radius * cos(phi), radius * sin(phi), z);
+    if (dot(direction, G) < 0.0)
+        direction = -direction;
+
+    first_direction = direction;
     first_distance = 0.0;
 
-    for (uint bounce = 0u; bounce < ubo.ubo.bounce_count; ++bounce) {
-        vec3 random = rand3_f01(uvec3(seed, bounce, 0x1cb0u));
-        float z = 2.0 * random.x - 1.0;
-        float phi = 6.28318530718 * random.y;
-        float radius = sqrt(max(0.0, 1.0 - z * z));
+    rayQueryEXT query;
+    lcTraceRay(query, P + G * 0.01, direction);
+    if (rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
+        return vec3(0);
 
-        vec3 direction = vec3(radius * cos(phi), radius * sin(phi), z);
-        if (dot(direction, G) < 0.0)
-            direction *= vec3(-1.0);
+    vec4 uv = rayLightmapUV(query);
+    if (uv.w == 0.0)
+        return sampleSkybox(direction);
 
-        if (bounce == 0u)
-            first_direction = direction;
+    first_distance = rayQueryGetIntersectionTEXT(query, true);
+    if (uv.z <= 0.0)
+        return vec3(0);
 
-        RayPayloadPrimary payload;
-        vec4 uv;
-        if (!traceBounce(P + G * 0.01, direction, payload, uv)) {
-            // A miss or a sky brush terminates the path at the environment.
-            color += throughput * sampleSkybox(direction);
-            break;
-        }
-
-        if (bounce == 0u)
-            first_distance = payload.hit_t.w;
-
-        // Match cached reflection shading: tint by base color even on metals.
-        throughput *= payload.base_color_a.rgb;
-        color += throughput * lcCachedIrradiance(uv, normalDecode(payload.normals_gs.zw));
-        if (max(throughput.r, max(throughput.g, throughput.b)) <= 1e-3)
-            break;
-
-        P = payload.hit_t.xyz;
-        G = normalDecode(payload.normals_gs.xy);
-    }
-
-    return color;
+    RayPayloadPrimary payload;
+    primaryRayHit(query, payload);
+    // The cache already contains all diffuse transfers beyond this hit.
+    return payload.base_color_a.rgb * lcCachedIrradiance(uv, normalDecode(payload.normals_gs.xy));
 }
 
 void main()
@@ -147,7 +115,6 @@ void main()
         ivec2 permuted_source = temporalPathPermutedPixel(source, res / 2, permutation);
         vec4 permuted_metadata = imageLoad(prev_temporal_lc_bounce_path, permuted_source);
         if (lcHistoryDonorValid(pix, 2, permuted_source) && lcPathSeedMetadataValid(permuted_metadata) &&
-            permuted_metadata.z == float(ubo.ubo.bounce_count) &&
             lcPathHistoryValid(imageLoad(prev_temporal_lc_bounce_reservoir, permuted_source)))
             source = permuted_source;
 #endif
@@ -166,8 +133,7 @@ void main()
         vec4 metadata = imageLoad(prev_temporal_lc_bounce_path, source);
         vec4 previous = imageLoad(prev_temporal_lc_bounce_reservoir, source);
 
-        if (lcPathSeedMetadataValid(metadata) &&
-            metadata.z == float(ubo.ubo.bounce_count) && lcPathHistoryValid(previous)) {
+        if (lcPathSeedMetadataValid(metadata) && lcPathHistoryValid(previous)) {
             uint seed = uint(metadata.x);
             vec3 history_direction;
             float history_distance;
@@ -204,6 +170,6 @@ void main()
     imageStore(out_first_bounce_direction, pix, vec4(first_direction, first_distance));
 
     imageStore(out_temporal_lc_bounce_path, pix,
-        vec4(float(selected_seed), LC_PATH_HISTORY_VERSION, float(ubo.ubo.bounce_count), float((ubo.ubo.frame_counter & 65535u) + 1u)));
+        vec4(float(selected_seed), LC_PATH_HISTORY_VERSION, 0.0, float((ubo.ubo.frame_counter & 65535u) + 1u)));
     imageStore(out_temporal_lc_bounce_reservoir, pix, lcEncodePath(reservoir, history_cap));
 }

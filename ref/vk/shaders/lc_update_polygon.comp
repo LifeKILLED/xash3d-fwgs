@@ -9,11 +9,10 @@
 
 #define RAY_QUERY
 
-layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 20, rgba16f) uniform readonly image2D lc_point_sh1;
 layout(set = 0, binding = 21, rgba16f) uniform readonly image2D lc_point_sh2;
-layout(set = 0, binding = 22, rgba16f) uniform writeonly image2D out_lc_sh1;
-layout(set = 0, binding = 23, rgba16f) uniform writeonly image2D out_lc_sh2;
+layout(set = 0, binding = 22, rgba16f) uniform writeonly image2D out_lc_direct_sh1;
+layout(set = 0, binding = 23, rgba16f) uniform writeonly image2D out_lc_direct_sh2;
 
 #include "lc_update_common.glsl"
 
@@ -83,6 +82,6 @@ void updatePixel(ivec2 pix)
 
     // Point update runs first; publish the combined cache without another pass.
     accumulate_SH(value, SH(imageLoad(lc_point_sh1, pix), imageLoad(lc_point_sh2, pix).xy), 1.0);
-    imageStore(out_lc_sh1, pix, clamp(value.shY, vec4(-65504), vec4(65504)));
-    imageStore(out_lc_sh2, pix, vec4(clamp(value.CoCg, vec2(-65504), vec2(65504)), 0, 0));
+    imageStore(out_lc_direct_sh1, pix, clamp(value.shY, vec4(-65504), vec4(65504)));
+    imageStore(out_lc_direct_sh2, pix, vec4(clamp(value.CoCg, vec2(-65504), vec2(65504)), 0, 0));
 }

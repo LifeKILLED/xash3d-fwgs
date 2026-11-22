@@ -25,7 +25,7 @@ vec3 lcCachedIrradiance(vec4 uv, vec3 shading_normal)
     }
 
     // The bounce projector includes the uniform-hemisphere 2*pi / pi factor.
-    // Direct incident radiance needs the Lambertian SH convolution / pi instead.
+    // Cached incident radiance needs the Lambertian SH convolution / pi instead.
     return project_SH_irradiance(lighting, shading_normal) / (2.0 * 3.14159265);
 }
 
