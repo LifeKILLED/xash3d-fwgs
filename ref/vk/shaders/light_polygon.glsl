@@ -33,6 +33,12 @@ SampleContext buildSampleContext(vec3 position, vec3 normal, vec3 view_dir) {
 	return ctx;
 }
 
+SampleContext buildProjectedSampleContext(vec3 position, vec3 normal) {
+	// Keep the shadow ray stable when only the view direction changes.
+	const mat3 rotation = transpose(orthonormalBasisZ(normal));
+	return SampleContext(mat4x3(rotation[0], rotation[1], rotation[2], -rotation * position));
+}
+
 vec4 getPolygonLightSampleSimple(vec3 P, vec3 view_dir, const PolygonLight poly) {
 	const uint vertices_offset = poly.vertices_count_offset & 0xffffu;
 	uint vertices_count = poly.vertices_count_offset >> 16;
@@ -129,7 +135,7 @@ vec4 getPolygonLightSampleSimpleSolid(vec3 P, vec3 view_dir, const PolygonLight 
 	return vec4(light_dir_n, total_contrib);
 }
 
-vec4 getPolygonLightSampleProjected(vec3 view_dir, SampleContext ctx, const PolygonLight poly) {
+vec4 getPolygonLightSampleProjected(SampleContext ctx, const PolygonLight poly, vec2 xi) {
 	vec3 clipped[MAX_POLYGON_VERTEX_COUNT];
 
 	const uint vertices_offset = poly.vertices_count_offset & 0xffffu;
@@ -157,8 +163,7 @@ vec4 getPolygonLightSampleProjected(vec3 view_dir, SampleContext ctx, const Poly
 	if (contrib <= 0.f)
 		return vec4(0.f);
 
-	vec2 rnd = vec2(rand01(), rand01());
-	const vec3 light_dir = (transpose(ctx.world_to_shading) * sample_projected_solid_angle_polygon(sap, rnd)).xyz;
+	const vec3 light_dir = (transpose(ctx.world_to_shading) * sample_projected_solid_angle_polygon(sap, xi)).xyz;
 
 	return vec4(light_dir, contrib);
 }
@@ -191,11 +196,11 @@ vec4 getPolygonLightSampleSolid(vec3 P, vec3 view_dir, SampleContext ctx, const 
 	return vec4(light_dir, contrib);
 }
 
-void sampleSinglePolygonLight(in vec3 P, in vec3 N, in vec3 view_dir, in SampleContext ctx, in MaterialProperties material, in PolygonLight poly, inout vec3 diffuse, inout vec3 specular) {
+void sampleSinglePolygonLight(in vec3 P, in vec3 N, in vec3 view_dir, in SampleContext ctx, in MaterialProperties material, in PolygonLight poly, in vec2 xi, inout vec3 diffuse, inout vec3 specular) {
 	// TODO cull by poly plane
 
 #ifdef PROJECTED
-	const vec4 light_sample_dir = getPolygonLightSampleProjected(view_dir, ctx, poly);
+	const vec4 light_sample_dir = getPolygonLightSampleProjected(ctx, poly, xi);
 #else
 	const vec4 light_sample_dir = getPolygonLightSampleSolid(P, view_dir, ctx, poly);
 #endif
@@ -217,7 +222,7 @@ void sampleSinglePolygonLight(in vec3 P, in vec3 N, in vec3 view_dir, in SampleC
 
 #if 0
 // Sample random one
-void sampleEmissiveSurfaces(vec3 P, vec3 N, vec3 view_dir, MaterialProperties material, uint cluster_index, inout vec3 diffuse, inout vec3 specular) {
+void sampleEmissiveSurfaces(vec3 P, vec3 N, vec3 view_dir, MaterialProperties material, uint cluster_index, vec2 xi, inout vec3 diffuse, inout vec3 specular) {
 	const uint num_polygons = uint(light_grid.clusters_[cluster_index].num_polygons);
 
 	if (num_polygons == 0)
@@ -227,7 +232,7 @@ void sampleEmissiveSurfaces(vec3 P, vec3 N, vec3 view_dir, MaterialProperties ma
 
 	const PolygonLight poly = lights.m.polygons[selected];
 	const SampleContext ctx = buildSampleContext(P, N, view_dir);
-	sampleSinglePolygonLight(P, N, view_dir, ctx, material, poly, diffuse, specular);
+	sampleSinglePolygonLight(P, N, view_dir, ctx, material, poly, xi, diffuse, specular);
 
 	const float sampling_factor = float(num_polygons);
 	diffuse *= sampling_factor;
@@ -235,9 +240,11 @@ void sampleEmissiveSurfaces(vec3 P, vec3 N, vec3 view_dir, MaterialProperties ma
 }
 
 #elif 1
-void sampleEmissiveSurfaces(vec3 P, vec3 N, vec3 view_dir, MaterialProperties material, uint cluster_index, inout vec3 diffuse, inout vec3 specular) {
+void sampleEmissiveSurfaces(vec3 P, vec3 N, vec3 view_dir, MaterialProperties material, uint cluster_index, vec2 xi, inout vec3 diffuse, inout vec3 specular) {
 #if DO_ALL_IN_CLUSTER
-#if !LIGHT_POLYGON_ANALYTIC
+#if defined(PROJECTED)
+	const SampleContext ctx = buildProjectedSampleContext(P, N);
+#elif !LIGHT_POLYGON_ANALYTIC
 	const SampleContext ctx = buildSampleContext(P, N, view_dir);
 #endif
 
@@ -264,7 +271,7 @@ void sampleEmissiveSurfaces(vec3 P, vec3 N, vec3 view_dir, MaterialProperties ma
 		accumulatePolygonLightLtc(poly, P, N, view_dir, material, diffuse, specular);
 #else
 #ifdef PROJECTED
-		const vec4 light_sample_dir = getPolygonLightSampleProjected(view_dir, ctx, poly);
+		const vec4 light_sample_dir = getPolygonLightSampleProjected(ctx, poly, xi);
 #elif defined(SOLID)
 		const vec4 light_sample_dir = getPolygonLightSampleSolid(P, view_dir, ctx, poly);
 #elif defined(SIMPLE_SOLID)
@@ -358,7 +365,7 @@ void sampleEmissiveSurfaces(vec3 P, vec3 N, vec3 view_dir, MaterialProperties ma
 	const SampleContext ctx = buildSampleContext(P, N, view_dir);
 	const PolygonLight poly = lights.m.polygons[selected - 1];
 #ifdef PROJECTED
-		const vec4 light_sample_dir = getPolygonLightSampleProjected(view_dir, ctx, poly);
+		const vec4 light_sample_dir = getPolygonLightSampleProjected(ctx, poly, xi);
 #else
 		const vec4 light_sample_dir = getPolygonLightSampleSolid(P, view_dir, ctx, poly);
 #endif

@@ -1,7 +1,6 @@
 # Lighting passes
 
-`rt.json` contains a single lighting pipeline; experimental alternative paths are
-not compiled into this graph.
+`rt.json` contains both direct-lighting modes in a single render graph.
 
 - Direct: LTC lookup + static joint-UV blue noise, followed by shadow preparation,
   Heitz noise, noise smoothing, horizontal and vertical shadow filters. Preparation
@@ -17,7 +16,15 @@ not compiled into this graph.
   sparse visible edge texels from collapsing to an ineffective subpixel blur.
   The filters process
   correlated shadowed/unshadowed estimates. Analytic lighting stays at the center
-  pixel. There is no direct-light history or final lighting blur.
+  pixel. This branch uses spatial shadow filtering.
+- Projected direct: `rt_projected_sampling 1` uses projected solid angle for
+  polygon lights and stochastic visible-disc sampling for point lights. It
+  re-evaluates one history donor per `3×3` block with the donor's original random
+  vector. Filtered temporal gradients control separate diffuse and specular
+  histories with bilinear surface reprojection. The default of `0` selects LTC
+  and Heitz. See [the implementation plan](PROJECTED_DIRECT_ASVGF_PLAN.md).
+- Direct resolve selects the active mode's diffuse and specular results for
+  the compositor and the existing diffuse GI anti-lag gate.
 - Cache: CPU uploads surface ranges on initialization and brush transforms each
   frame. GPU clear/raster passes prepare the lightmap geometry, then point and
   polygon passes refresh its direct diffuse SH. A blue-noise ray pass records
@@ -86,13 +93,12 @@ configuration.
 - `rt_gi_poisson 0` independently disables spatial Poisson reconstruction.
 - `rt_gi_sh_temporal` defaults to 1 and controls coefficient history before blur.
   Existing saved values are respected; 0 copies current SH through this stage.
-- `rt_disable_reprojection 1` bypasses SH reprojection and reflection radiance
-  accumulation. Path reservoir reuse remains separate.
+- `rt_disable_reprojection 1` bypasses SH reprojection, reflection radiance
+  accumulation, and projected direct history. Path reservoir reuse remains separate.
 
 Temporal histories reset when the resolution or signal settings change.
-Direct lighting and the final compositor share previous-frame auto exposure,
-but direct lighting does not accumulate a shadow or lighting history. Final
-a-trous and alternative NRD/AMD paths are not part of this pipeline.
+The analytic shadow noise estimator and final compositor share previous-frame
+auto exposure. Projected direct history uses linear radiance before exposure.
 
 Build from the repository root with `python waf build`.
 

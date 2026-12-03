@@ -15,6 +15,7 @@ layout(set = 0, binding = 13, rgba16f) uniform writeonly image2D out_heitz_horiz
 layout(set = 0, binding = 14, rgba16f) uniform writeonly image2D out_heitz_horizontal_ss;
 layout(set = 0, binding = 15, rgba16f) uniform writeonly image2D out_heitz_horizontal_us;
 void main() {
+	if ((ubo.ubo.renderer_flags & RENDERER_FLAG_PROJECTED_SAMPLING) != 0u) return;
 	const ivec2 p = ivec2(gl_GlobalInvocationID.xy), res = ubo.ubo.res;
 	if (!heitzInside(p, res)) return;
 	const vec4 center = imageLoad(position_t, p);

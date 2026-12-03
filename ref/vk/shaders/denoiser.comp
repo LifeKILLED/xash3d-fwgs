@@ -136,7 +136,8 @@ void main() {
     }
     if (ubo.ubo.debug_display_only == DEBUG_DISPLAY_SHADOW_SIGMA_DIFF ||
         ubo.ubo.debug_display_only == DEBUG_DISPLAY_SHADOW_SIGMA_SPEC) {
-        vec2 sigma = imageLoad(heitz_noise_blurred, pix).zw;
+        vec2 sigma = (ubo.ubo.renderer_flags & RENDERER_FLAG_PROJECTED_SAMPLING) == 0u
+            ? imageLoad(heitz_noise_blurred, pix).zw : vec2(0);
         // Noise-to-sigma mapping stays in the shadow pass.
         imageStore(out_hdr_composed, pix, vec4(vec3(ubo.ubo.debug_display_only == DEBUG_DISPLAY_SHADOW_SIGMA_DIFF ? sigma.x : sigma.y), 0));
         return;

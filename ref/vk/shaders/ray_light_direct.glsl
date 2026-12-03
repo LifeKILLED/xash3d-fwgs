@@ -21,6 +21,9 @@ void readNormals(ivec2 uv, out vec3 geometry_normal, out vec3 shading_normal) {
 }
 
 void main() {
+#ifdef HEITZ_SHADOWS
+	if ((ubo.ubo.renderer_flags & RENDERER_FLAG_PROJECTED_SAMPLING) != 0u) return;
+#endif
 #ifdef RAY_TRACE
 	const vec2 uv = (gl_LaunchIDEXT.xy + .5) / gl_LaunchSizeEXT.xy * 2. - 1.;
 	const ivec2 pix = ivec2(gl_LaunchIDEXT.xy);
@@ -36,6 +39,11 @@ void main() {
 #endif
 
 	rand01_state = ubo.ubo.random_seed + pix.x * 1833 + pix.y * 31337;
+#if (LIGHT_POLYGON && !LIGHT_POLYGON_ANALYTIC) || (LIGHT_POINT && !LIGHT_POINT_ANALYTIC)
+	const vec2 xi = directLightXi(pix, ubo.ubo.random_seed);
+#else
+	const vec2 xi = vec2(0.0);
+#endif
 #ifdef HEITZ_SHADOWS
     // Stable 128x128 screen-space mask, shared by all lights and both dispatches.
     // UNORM8 bin centers keep barycentric variates strictly inside (0,1).
@@ -78,7 +86,7 @@ void main() {
 				__LINE__, PRIVEC3(pos_t.xyz), PRIVEC3(geometry_normal), PRIVEC4(packed_normal));
 		} else
 #endif
-		computeLighting(pos_t.xyz + geometry_normal * .001, shading_normal, -direction, material, diffuse, specular);
+		computeLighting(pos_t.xyz + geometry_normal * .001, shading_normal, -direction, material, xi, diffuse, specular);
 	}
 
 	DEBUG_VALIDATE_RANGE_VEC3("direct.diffuse", diffuse, 0., 1e6);

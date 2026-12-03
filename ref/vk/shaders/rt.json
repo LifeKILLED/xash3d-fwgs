@@ -53,6 +53,48 @@
 	"heitz_shadow_vertical": {
 		"comp": "heitz_shadow_vertical"
 	},
+	"projected_direct_polygon": {
+		"comp": "projected_direct_polygon"
+	},
+	"projected_direct_point": {
+		"comp": "projected_direct_point"
+	},
+	"projected_direct_donor": {
+		"comp": "projected_direct_donor"
+	},
+	"projected_relight_polygon": {
+		"comp": "projected_relight_polygon"
+	},
+	"projected_relight_point": {
+		"comp": "projected_relight_point"
+	},
+	"projected_direct_gradient": {
+		"comp": "projected_direct_gradient"
+	},
+	"projected_direct_atrous1": {
+		"comp": "projected_direct_atrous1"
+	},
+	"projected_direct_atrous2": {
+		"comp": "projected_direct_atrous2"
+	},
+	"projected_direct_atrous4": {
+		"comp": "projected_direct_atrous4"
+	},
+	"projected_direct_atrous8": {
+		"comp": "projected_direct_atrous8"
+	},
+	"projected_direct_atrous16": {
+		"comp": "projected_direct_atrous16"
+	},
+	"projected_direct_confidence": {
+		"comp": "projected_direct_confidence"
+	},
+	"projected_direct_temporal": {
+		"comp": "projected_direct_temporal"
+	},
+	"direct_resolve": {
+		"comp": "direct_resolve"
+	},
 	"lc_bounce": {
 		"comp": "lc_bounce"
 	},

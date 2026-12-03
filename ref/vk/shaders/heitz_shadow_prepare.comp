@@ -31,6 +31,7 @@ vec4 loadExposureTemporalData(ivec2 p) {
 #include "exposure_read.glsl"
 
 void main() {
+	if ((ubo.ubo.renderer_flags & RENDERER_FLAG_PROJECTED_SAMPLING) != 0u) return;
 	const ivec2 p = ivec2(gl_GlobalInvocationID.xy), res = ubo.ubo.res;
 	if (!heitzInside(p, res)) return;
 	vec3 sd, ud, ss, us;

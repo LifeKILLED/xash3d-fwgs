@@ -40,6 +40,7 @@ void VK_LoadCvarsAfterInit( void );
 	X(rt_gi_sh_temporal) \
 	X(rt_gi_poisson) \
 	X(rt_disable_reprojection) \
+	X(rt_projected_sampling) \
 
 #define EXTERN_CVAR(cvar) extern cvar_t *cvar;
 DECLARE_CVAR(EXTERN_CVAR)

@@ -227,6 +227,7 @@ struct LightCluster {
 
 #define RENDERER_FLAG_GI_SH_TEMPORAL (1<<11)
 #define RENDERER_FLAG_DISABLE_REPROJECTION (1<<12)
+#define RENDERER_FLAG_PROJECTED_SAMPLING (1<<13)
 
 struct UniformBuffer {
 	mat4 inv_proj, inv_view;
