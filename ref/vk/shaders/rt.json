@@ -95,6 +95,12 @@
 	"direct_resolve": {
 		"comp": "direct_resolve"
 	},
+	"lc_path_reproject": {
+		"comp": "lc_path_reproject"
+	},
+	"lc_path_shuffle": {
+		"comp": "lc_path_shuffle"
+	},
 	"lc_bounce": {
 		"comp": "lc_bounce"
 	},
