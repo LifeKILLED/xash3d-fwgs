@@ -33,7 +33,8 @@ layout(set = 0, binding = 20, rgba16f) uniform writeonly image2D out_lc_bounce_h
 
 void updatePixel(ivec2 pix)
 {
-    SH indirect = SH(imageLoad(lc_bounce_b_sh1, pix), imageLoad(lc_bounce_b_sh2, pix).xy);
+    vec4 bounce = imageLoad(lc_bounce_b_sh2, pix);
+    SH indirect = SH(imageLoad(lc_bounce_b_sh1, pix), bounce.xy);
     SH lighting = SH(imageLoad(lc_direct_sh1, pix), imageLoad(lc_direct_sh2, pix).xy);
 
 #if LC_CACHE_BOUNCE_TEMPORAL || LC_CACHE_BOUNCE_REPROJECT_HITS
@@ -65,5 +66,5 @@ void updatePixel(ivec2 pix)
 
     accumulate_SH(lighting, indirect, 1.0);
     imageStore(out_lc_sh1, pix, clamp(lighting.shY, vec4(-65504), vec4(65504)));
-    imageStore(out_lc_sh2, pix, vec4(clamp(lighting.CoCg, vec2(-65504), vec2(65504)), 0, 0));
+    imageStore(out_lc_sh2, pix, vec4(clamp(lighting.CoCg, vec2(-65504), vec2(65504)), 0, bounce.w));
 }

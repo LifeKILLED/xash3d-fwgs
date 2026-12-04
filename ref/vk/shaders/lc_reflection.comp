@@ -51,6 +51,7 @@ layout(set = 0, binding = 61, rgba32f) uniform readonly image2D lc_path_reprojec
 #include "lc_independent.glsl"
 #include "lc_path_reprojection.glsl"
 #include "lc_path_common.glsl"
+#include "trace_simple_blending.glsl"
 
 #include "lc_reprojection.glsl"
 
@@ -64,7 +65,7 @@ float reflectionSkyLod(float roughness, float pdf)
         0.0, float(textureQueryLevels(skybox) - 1));
 }
 
-vec3 cachedHit(vec3 origin, vec3 direction, float sky_lod, out vec4 hit, out vec4 identity, out vec3 previous_hit, bool lighting)
+vec3 cachedHit(vec3 origin, vec3 direction, float sky_lod, out vec4 hit, out vec4 identity, out vec3 previous_hit)
 {
     hit = vec4(0);
     identity = vec4(0);
@@ -72,15 +73,18 @@ vec3 cachedHit(vec3 origin, vec3 direction, float sky_lod, out vec4 hit, out vec
 
     rayQueryEXT rq;
     lcTraceRay(rq, origin, direction);
-    if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
-        return lighting ? sampleSkybox(direction, sky_lod) : vec3(0);
+    bool committed = rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionTriangleEXT;
+    float distance = committed ? rayQueryGetIntersectionTEXT(rq, true) : LC_TRACE_DISTANCE;
+    vec4 blend = traceBounceBlending(origin, direction, distance);
+    if (!committed)
+        return blend.rgb + blend.a * sampleSkybox(direction, sky_lod);
 
     int ko =
         rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) + rayQueryGetIntersectionGeometryIndexEXT(rq, true);
     if (getKusok(uint(ko)).material.tex_base_color == TEX_BASE_SKYBOX)
-        return lighting ? sampleSkybox(direction, sky_lod) : vec3(0);
+        return blend.rgb + blend.a * sampleSkybox(direction, sky_lod);
 
-    hit = vec4(origin + direction * rayQueryGetIntersectionTEXT(rq, true), rayQueryGetIntersectionTEXT(rq, true));
+    hit = vec4(origin + direction * distance, distance);
     identity = vec4(float(rayQueryGetIntersectionInstanceIdEXT(rq, true) + 1),
         float(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true) +
               rayQueryGetIntersectionGeometryIndexEXT(rq, true) + 1),
@@ -89,16 +93,14 @@ vec3 cachedHit(vec3 origin, vec3 direction, float sky_lod, out vec4 hit, out vec
     Geometry geometry = readHitGeometry(rq, 0.0, rayQueryGetIntersectionBarycentricsEXT(rq, true));
     previous_hit = geometry.prev_pos;
 
-    if (!lighting)
-        return vec3(0);
-
     RayPayloadPrimary payload;
     primaryRayHit(rq, payload);
     hit = payload.hit_t;
 
     vec4 uv = rayLightmapUV(rq);
 
-    return lcCachedIrradiance(uv, normalDecode(payload.normals_gs.zw)) * payload.base_color_a.rgb;
+    vec3 radiance = lcCachedIrradiance(uv, normalDecode(payload.normals_gs.zw)) * payload.base_color_a.rgb;
+    return blend.rgb + blend.a * radiance;
 }
 
 vec3 reflectionDirection(uint seed, vec3 N, vec3 V, float roughness, out float pdf)
@@ -152,7 +154,7 @@ vec3 traceReflection(uint r, vec3 P, vec3 G, vec3 N, vec3 V, MaterialProperties 
             throughput /= pdf;
         }
 
-        incident = cachedHit(P + G * 0.01, L, reflectionSkyLod(rm.x, pdf), hit, identity, previous_hit, true);
+        incident = cachedHit(P + G * 0.01, L, reflectionSkyLod(rm.x, pdf), hit, identity, previous_hit);
         value = incident * throughput;
     }
 

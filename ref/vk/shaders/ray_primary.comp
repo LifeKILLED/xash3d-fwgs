@@ -199,6 +199,9 @@ vec4 tracePrimaryPath(Ray ray, out RayPayloadPrimary background, out float first
 			background = hit;
 			background.hit_t.w += path_length;
 			if (refracted) background.prev_pos_t.w = encodePrimaryView(-ray.direction);
+			if (ubo.ubo.bounce_count > 0u && (ubo.ubo.renderer_flags & RENDERER_FLAG_DISABLE_GI) == 0u &&
+				(ubo.ubo.debug_flags & DEBUG_FLAG_WHITE_FURNACE) == 0u)
+				background.emissive.w = lcCachedWaterMask(rayLightmapUV(rq));
 			break;
 		}
 

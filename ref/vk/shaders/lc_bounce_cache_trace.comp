@@ -10,29 +10,43 @@
 #undef GLSL
 
 #include "lc_scene.glsl"
+layout(set = 0, binding = 7) uniform samplerCube skybox;
 #include "ray_kusochki.glsl"
 #include "rt_geometry.glsl"
 #include "ray_lightmap.glsl"
-#include "lc_trace.glsl"
+#include "lc_diffuse_trace.glsl"
+#include "skybox.glsl"
 #include "lightcache_dispatch.glsl"
 #include "lc_bounce_cache_rays.glsl"
 
 layout(set = 0, binding = 20, rgba32f) uniform writeonly image2D out_lc_bounce_ids;
 layout(set = 0, binding = 21, rgba32f) uniform writeonly image2D out_lc_bounce_normals0;
 layout(set = 0, binding = 22, rgba32f) uniform writeonly image2D out_lc_bounce_colors0;
+layout(set = 0, binding = 23, rgba32f) uniform writeonly image2D out_lc_bounce_blending;
 
-int traceCacheRay(vec3 position, vec3 direction, out uint packed_normal, out uint packed_color)
+int traceCacheRay(vec3 position, vec3 direction, out uint packed_normal, out uint packed_color,
+    out vec4 blending, out float water_transmission)
 {
     packed_normal = 0u;
     packed_color = 0u;
     rayQueryEXT query;
-    lcTraceRay(query, position, direction);
-    if (rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
+    LcDiffuseRay ray = lcTraceDiffuseRay(query, position, direction);
+    water_transmission = 0.0;
+    if (ray.crossed_water && ray.transmission > 0.0 && (ubo.ubo.debug_flags & DEBUG_FLAG_WHITE_FURNACE) == 0u)
+        water_transmission = ray.transmission * exp(-ray.water_density * ray.first_distance);
+    blending = ray.blending;
+
+    if (ray.transmission == 0.0 || rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
         return 0;
 
     vec4 uv = rayLightmapUV(query);
-    if (uv.w == 0.0)
+    if (uv.w == 0.0) {
+        if (ray.crossed_water) {
+            packed_color = lcCachePackColor(sampleSkybox(ray.direction) * ray.transmission);
+            return LC_CACHE_BOUNCE_REFRACTED_SKY;
+        }
         return LC_CACHE_BOUNCE_SKY;
+    }
 
     uint id = uv.z > 0.0 ? lightcacheLookup(uv.xy) : 0u;
     if (id == 0u)
@@ -47,24 +61,31 @@ int traceCacheRay(vec3 position, vec3 direction, out uint packed_normal, out uin
         color = vec3(1);
 
     packed_normal = lcCachePackNormal(normalEncode(geometry.normal_geometry));
-    packed_color = lcCachePackBaseColor(color);
+    packed_color = lcCachePackColor(color * ray.transmission);
     return int(id);
 }
 
 void updatePixel(ivec2 pix)
 {
-    vec4 ids = vec4(0);
+    vec4 hits = vec4(lcCachePackHit(0, 1.0));
+    vec4 blending = vec4(0);
     uvec4 normals = uvec4(0), colors = uvec4(0);
 
     if (lightcacheValidPixel(pix) && !lightcacheUpdateDisabled()) {
         vec3 position, normal;
         lightcacheSurface(lightcacheIndex(pix), position, normal);
         for (int i = 0; i < 4; ++i) {
-            ids[i] = float(traceCacheRay(position, lcCacheBounceDirection(pix, i, normal, ubo.ubo.frame_counter), normals[i], colors[i]));
+            vec3 direction = lcCacheBounceDirection(pix, i, normal, ubo.ubo.frame_counter);
+            vec4 blend;
+            float water_transmission;
+            int id = traceCacheRay(position, direction, normals[i], colors[i], blend, water_transmission);
+            hits[i] = lcCachePackHit(id, blend.a);
+            blending[i] = lcCachePackBlending(blend.rgb, water_transmission);
         }
     }
 
-    imageStore(out_lc_bounce_ids, pix, ids);
+    imageStore(out_lc_bounce_ids, pix, hits);
     imageStore(out_lc_bounce_normals0, pix, vec4(normals));
     imageStore(out_lc_bounce_colors0, pix, vec4(colors));
+    imageStore(out_lc_bounce_blending, pix, blending);
 }

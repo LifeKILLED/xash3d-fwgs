@@ -128,15 +128,19 @@ bool shadowedSky(vec3 pos, vec3 dir) {
 	const uint flags = 0
 		// Culling for shadows breaks more things (e.g. de_cbble slightly off the ground boxes) than it probably fixes. Keep it turned off.
 		//| gl_RayFlagsCullFrontFacingTrianglesEXT
-		| gl_RayFlagsOpaqueEXT
 		//| gl_RayFlagsTerminateOnFirstHitEXT
 		//| gl_RayFlagsSkipClosestHitShaderEXT
 		;
 	const float L = 10000.; // TODO Why 10k?
-	rayQueryInitializeEXT(rq, tlas, flags, GEOMETRY_BIT_CASTS_SHADOW, pos, 0., dir, L);
+	rayQueryInitializeEXT(rq, tlas, flags, GEOMETRY_BIT_CASTS_SHADOW | GEOMETRY_BIT_REFRACTIVE, pos, 0., dir, L);
 
-	// Find closest intersection, and then check whether that was a skybox
-	while (rayQueryProceedEXT(rq)) {}
+	// Shadow casters commit automatically. Among translucent hits only liquids block sunlight.
+	while (rayQueryProceedEXT(rq)) {
+		uint index = uint(rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false) +
+			rayQueryGetIntersectionGeometryIndexEXT(rq, false));
+		if ((getKusok(index).material.surface_flags & SURFACE_FLAG_LIQUID) != 0u)
+			rayQueryConfirmIntersectionEXT(rq);
+	}
 
 	float hit_t = L;
 	if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionTriangleEXT) {

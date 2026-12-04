@@ -85,8 +85,9 @@ struct Vertex {
 #define MATERIAL_MODE_DECAL 6
 #define MATERIAL_MODE_COUNT 7
 
-// Engine geometry property used only for sidedness, independent of optical parameters.
+// Engine geometry property independent of optical parameters.
 #define SURFACE_FLAG_LIQUID 1u
+#define WATER_REFRACTION_IOR 1.333
 
 #define TEX_BASE_SKYBOX 0x0f000000u
 

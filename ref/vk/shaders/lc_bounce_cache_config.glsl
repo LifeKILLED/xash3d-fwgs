@@ -10,5 +10,6 @@
 #endif
 
 const float LC_CACHE_BOUNCE_CURRENT_WEIGHT = 0.05;
+const float LC_CACHE_WATER_CURRENT_WEIGHT = 0.05;
 
 #endif
