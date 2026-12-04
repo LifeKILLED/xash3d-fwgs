@@ -15,7 +15,7 @@
 #include "noise.glsl" // for DEBUG_DISPLAY_SURFHASH
 
 vec4 sampleTexture(uint tex_index, vec2 uv, vec4 uv_lods) {
-#if !defined(RAY_BOUNCE) || defined(RAY_REFRACTION)
+#ifndef RAY_BOUNCE
 	return textureGrad(textures[nonuniformEXT(tex_index)], uv, uv_lods.xy, uv_lods.zw);
 #else
 	return textureLod(textures[nonuniformEXT(tex_index)], uv, 2.);
@@ -39,9 +39,10 @@ vec3 transmittedDirection(vec3 direction, vec4 normals, float ior) {
     return refract(direction, interfaceNormal(direction, g, normalDecode(normals.zw)), eta);
 }
 
-void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload) {
-	Geometry geom = readHitGeometry(rq, ubo.ubo.ray_cone_width, rayQueryGetIntersectionBarycentricsEXT(rq, true));
+void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload, float previous_distance) {
 	const float hitT = rayQueryGetIntersectionTEXT(rq, true);  //gl_HitTEXT;
+	const float cone_width = ubo.ubo.ray_cone_width * (1.0 + previous_distance / max(hitT, 0.001));
+	Geometry geom = readHitGeometry(rq, cone_width, rayQueryGetIntersectionBarycentricsEXT(rq, true));
 	const vec3 rayDirection = rayQueryGetWorldRayDirectionEXT(rq); //gl_WorldRayDirectionEXT
 	payload.hit_t = vec4(geom.pos, hitT);
 	payload.prev_pos_t = vec4(geom.prev_pos, 0.);
@@ -59,7 +60,7 @@ void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload) {
 		payload.material_rmxx.r = sampleTexture(material.tex_roughness, geom.uv, geom.uv_lods).r * material.roughness;
 		payload.material_rmxx.g = sampleTexture(material.tex_metalness, geom.uv, geom.uv_lods).r * material.metalness;
 
-#if !defined(RAY_BOUNCE) || defined(RAY_REFRACTION) || defined(LIGHTCACHE_SHADING_NORMAL)
+#if !defined(RAY_BOUNCE) || defined(LIGHTCACHE_SHADING_NORMAL)
 		const uint tex_normal = material.tex_normalmap;
 		vec3 T = geom.tangent;
 		if (tex_normal > 0 && dot(T,T) > .5) {
@@ -118,7 +119,7 @@ void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload) {
 
 	if (material.wave_strength > 0.0)
 		geom.normal_shading = waterNormal(geom.pos, geom.normal_geometry, geom.normal_shading,
-			ubo.ubo.time, ubo.ubo.ray_cone_width * hitT,
+			ubo.ubo.time, cone_width * hitT,
 			vec2(material.wave_scale, material.wave_strength));
 
 	payload.normals_gs.xy = normalEncode(geom.normal_geometry);
@@ -182,6 +183,10 @@ void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload) {
 		const uint hash = xxhash32(geom.kusok_index + primitive_index * 2246822519U);
 		payload.emissive.rgb = vec3(0xff & (hash>>16), 0xff & (hash>>8), 0xff & hash) / 255.;
 	}
+}
+
+void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload) {
+	primaryRayHit(rq, payload, 0.0);
 }
 
 #endif // ifndef RAY_PRIMARY_HIT_GLSL_INCLUDED

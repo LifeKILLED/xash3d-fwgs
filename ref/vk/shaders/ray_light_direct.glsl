@@ -1,5 +1,6 @@
 #include "utils.glsl"
 #include "noise.glsl"
+#include "primary_view.glsl"
 
 #include "ray_kusochki.glsl"
 #include "color_spaces.glsl"
@@ -53,9 +54,8 @@ void main() {
     heitz_light_random = (noise * 255.0 + 0.5) / 256.0;
 #endif
 
-	// FIXME incorrect for reflection/refraction
 	const vec4 target    = ubo.ubo.inv_proj * vec4(uv.x, uv.y, 1, 1);
-	const vec3 direction = normalize((ubo.ubo.inv_view * vec4(target.xyz, 0)).xyz);
+	const vec3 camera_view = -normalize((ubo.ubo.inv_view * vec4(target.xyz, 0)).xyz);
 
 	const vec4 material_data = imageLoad(material_rmxx, pix);
 
@@ -73,10 +73,11 @@ void main() {
 	vec3 diffuse = vec3(0.), specular = vec3(0.);
 
 	if (pos_t.w > 0.) {
+		const vec3 V = primaryView(imageLoad(geometry_prev_position, pix).w, camera_view);
 		const vec4 packed_normal = imageLoad(normals_gs, pix);
 		vec3 geometry_normal = normalDecode(packed_normal.xy);
 		vec3 shading_normal = normalDecode(packed_normal.zw);
-		if (dot(direction, geometry_normal) > 0.0) {
+		if (dot(V, geometry_normal) < 0.0) {
 			geometry_normal = -geometry_normal;
 			shading_normal = -shading_normal;
 		}
@@ -86,7 +87,7 @@ void main() {
 				__LINE__, PRIVEC3(pos_t.xyz), PRIVEC3(geometry_normal), PRIVEC4(packed_normal));
 		} else
 #endif
-		computeLighting(pos_t.xyz + geometry_normal * .001, shading_normal, -direction, material, xi, diffuse, specular);
+		computeLighting(pos_t.xyz + geometry_normal * .001, shading_normal, V, material, xi, diffuse, specular);
 	}
 
 	DEBUG_VALIDATE_RANGE_VEC3("direct.diffuse", diffuse, 0., 1e6);

@@ -23,9 +23,9 @@ struct RayFog {
     bool liquid;
 };
 
-RayFog rtInitialFog(vec3 first_position) {
+RayFog rtInitialFog() {
     return RayFog(vec4(SRGBtoLINEAR(ubo.ubo.fog_color.rgb), 1.0),
-        ubo.ubo.fog_params, rtFogDepth(first_position), ubo.ubo.fog_liquid != 0u);
+        ubo.ubo.fog_params, 0.0, ubo.ubo.fog_liquid != 0u);
 }
 
 void rtCrossLiquid(inout RayFog fog, Material material, vec3 direction, vec4 normals) {
@@ -42,15 +42,15 @@ void rtCrossLiquid(inout RayFog fog, Material material, vec3 direction, vec4 nor
     }
 }
 
-void rtFogSegment(inout RayFog fog, float distance, bool sky,
+void rtFogSegment(inout RayFog fog, float distance, bool sky, bool first_segment,
     inout vec3 radiance, inout float weight) {
     vec4 params = fog.params;
-    if (sky && !fog.liquid)
+    if (sky && (first_segment || !fog.liquid))
         params = ubo.ubo.sky_fog_params;
     // Once camera water is exited, its sky settings must not fog the air.
-    if (sky && !fog.liquid && ubo.ubo.fog_liquid != 0u)
+    if (sky && !first_segment && !fog.liquid && ubo.ubo.fog_liquid != 0u)
         params.w = 0.0;
-    float before = fogTransmittance(params, fog.distance);
+    float before = fog.distance > 0.0 ? fogTransmittance(params, fog.distance) : 1.0;
     float after = fogTransmittance(params, fog.distance + max(distance, 0.0));
     float transmission = before > 0.0 ? clamp(after / before, 0.0, 1.0) : 0.0;
     radiance += weight * (1.0 - transmission) * fog.color.rgb;

@@ -43,6 +43,7 @@ layout(set = 0, binding = 59, rgba32f) uniform writeonly image2D out_reflection_
 #include "reflection_path_config.glsl"
 #include "ray_primary_common.glsl"
 #include "ray_primary_hit.glsl"
+#include "primary_view.glsl"
 #include "ray_lightmap.glsl"
 #include "brdf.glsl"
 #include "lc_sampling.glsl"
@@ -285,7 +286,7 @@ void main()
 
     vec4 normals = imageLoad(normals_gs, pix);
     vec3 G = normalDecode(normals.xy), N = normalDecode(normals.zw);
-    vec3 V = normalize(ubo.ubo.inv_view[3].xyz - position.xyz);
+    vec3 V = primaryView(imageLoad(geometry_prev_position, pix).w, normalize(ubo.ubo.inv_view[3].xyz - position.xyz));
     if (dot(G, V) < 0.0) { G = -G; N = -N; }
 
     vec2 rm = imageLoad(material_rmxx, pix).rg;

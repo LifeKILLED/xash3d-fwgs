@@ -1,11 +1,11 @@
 ## Transparency and procedural waves
 
-Materials preserve the game's surface shading and alpha blending by default.
-There is one switch for physical transparency: `refraction_ior`.
+Materials preserve the game's alpha blending by default. `refraction_ior`
+selects physical transparency.
 
 | Key | Values | Default |
 | --- | --- | --- |
-| `refraction_ior` | `0` keeps vanilla shading/alpha; `1`–`11` selects physical transparency | `0` |
+| `refraction_ior` | `0` keeps vanilla alpha and straight transmission, `1`–`11` selects physical transparency | `0` |
 | `wave_scale` | `0.01`–`100`, wavelength and height scale | `1` |
 | `wave_strength` | `0`–`10`, procedural normal slope strength | `0` |
 
@@ -35,18 +35,19 @@ and per-surface `_light` emission sources are preserved.
 ```
 
 A positive `refraction_ior` replaces texture/material/entity alpha with exact
-Fresnel reflectance at the ray hit. The ordinary PBR surface is then blended with
-the transmitted background through that alpha; no transparency-mode tag or
-second Fresnel multiplication exists. The water patch explicitly sets
-`metalness 1` and `roughness 0` to use the existing mirror surface response.
-Texture/material RGB and emission remain ordinary surface properties. The
-metallic color's grazing response is accepted as an artistic approximation.
+Fresnel reflectance at the ray hit. The same Fresnel value weights the interface
+reflection. The water patch explicitly sets `metalness 1` and `roughness 0` for
+a tinted mirror response. Translucent diffuse lighting comes from the light
+cache. A single mirror ray samples the reflection hit's light cache, material
+color and emission, or the skybox with a roughness-dependent mip level. An
+interface without a lightmap reuses that radiance for its diffuse lighting.
 
 Decals are applied after IOR-to-alpha conversion, on primary and subsequent
 hits. A decal of coverage `D` produces `alpha = D + (1-D)*surface_alpha`.
 Opaque stickers stop transmission, their material maps blend normally, and they
-cover underlying emission. All shading inside the background tracing pass uses
-the light cache. There is one continuing path, without a reflection-branch stack.
+cover underlying emission. The first opaque hit along the transmitted path is
+shaded by the main lighting passes. The translucent layers are composited over
+that result or the skybox using their accumulated color and opacity.
 
 The exterior is assumed to have IOR 1; entry uses `1 / refraction_ior`, exit uses
 `refraction_ior`. `refraction_ior 1` gives zero interface opacity and no bending,
@@ -60,9 +61,9 @@ The shipped water list enables waves initially. The final override file can tune
 or disable them; it takes precedence over resource-pack and map materials.
 
 RT fog uses `vk_fog` and the raster renderer's LINEAR, EXP and EXP2 equations.
-Camera fog is applied to composed lighting and emission before exposure; sky fog
-keeps the raster skybox setting and engine density reduction. Debug buffer views
-remain available without camera fog.
+The primary ray accumulates fog before exposure. Sky fog keeps the raster skybox
+setting and engine density reduction. Debug buffer views remain available without
+camera fog.
 
 Transmission through a liquid applies EXP fog over each underwater ray segment,
 including when looking down through the surface from air. Colour and density come

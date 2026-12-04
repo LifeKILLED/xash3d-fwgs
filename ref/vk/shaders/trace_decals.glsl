@@ -8,7 +8,7 @@
 // Modifies RayPayloadPrimary by blending in decals found near the original surface.
 // Decals are sorted by kusok_index to ensure a stable blending order.
 // This is a copy-paste from traceLegacyBlending.comp.
-void traceDecals(inout RayPayloadPrimary payload) {
+float traceDecals(inout RayPayloadPrimary payload) {
 	const float MAX_DECALS_DISTANCE = 0.25; // DECAL_DEPTH_OFFSET from vk_decals.c with additional distance
 
 	const vec3 geometry_normal = normalDecode(payload.normals_gs.xy);
@@ -93,8 +93,10 @@ void traceDecals(inout RayPayloadPrimary payload) {
 			payload.material_rmxx.rg = mix(payload.material_rmxx.rg, entries[i].roughness_metalness, a);
 			// Transient decal geometry uses emissive as legacy draw color, not a light source.
 			payload.emissive.rgb *= 1.0 - a;
+			revealage *= 1.0 - a;
 		}
 	}
+	return revealage;
 }
 
 #endif //ifndef TRACE_DECALS_GLSL_INCLUDED

@@ -30,7 +30,7 @@
   polygon passes refresh its direct diffuse SH. A blue-noise ray pass records
   lightmap hits, four SH transfers reuse those hits, and a final pass combines
   current direct SH with indirect SH accumulated at the same lightmap texel.
-  The combined SH is shared by diffuse GI, reflection and refraction. Four rays
+  The combined SH is shared by diffuse GI, reflection and primary transparency. Four rays
   sample a 2x2 joint UV blue-noise block per texel, with one shared random shift
   per frame. Indirect history is set in `lc_bounce_cache_config.glsl`. The cache retains its
   512x512 cache for lightmap page zero and its studio-model lightmap lookup.
@@ -61,23 +61,19 @@
   live in `indirect_temporal_config.glsl`, keeping the CPU UBO small.
   Sky brushes and misses return skybox radiance with the same exposure as the
   primary sky. They retain zero hit distance/identity for environment history.
-- Transparency: positive material `refraction_ior` computes Fresnel once at the
-  ray hit and writes it to ordinary surface alpha, before decal composition.
-  The standard surface PBR response (explicitly mirrored by the water patch)
-  blends with transmitted background through that alpha. There are no optical
-  mode tags, special IOR branches in direct lighting, or secondary Fresnel weights.
-  `lc_refraction` follows one continuing transmitted path, shading every accepted
-  layer from the light cache and emission. Decals are applied at all these hits.
-  Opaque decal coverage stops transmission and covers underlying emission.
-  Roughness, metalness and RGB retain normal material/decal semantics.
-  Primary shading uses the already resolved lighting lobes in the compositor.
-  There is no reflection-branch stack or fixed layer limit; negligible accumulated
-  transmission terminates the path. Rejected back faces are not alpha layers.
-  Vanilla liquid surfaces remain visible from both sides; coincident BSP liquid
-  back copies are removed before geometry generation. Physical entry/exit remains
-  two-sided. Wave normals use independent material parameters on the geometric
-  plane, filtered by ray footprint. There is no volumetric fog in this pass.
-  File precedence and authoring examples are in `../ray_materials.md`.
+- Transparency: `primary_ray` follows one transmitted path and writes the first
+  opaque hit to the full-resolution G-buffer. Its final segment supplies the
+  view vector for direct lighting and reflection tracing. Each translucent
+  interface uses cached diffuse lighting, emission and one reflected ray shaded
+  from the cache or skybox. Positive `refraction_ior` supplies the Fresnel opacity
+  before decals. Opaque decal coverage stops transmission and covers underlying
+  emission. Unmapped interfaces reuse the reflected ray's radiance for their
+  diffuse term. Vanilla face culling and two-sided liquid and physical interfaces
+  follow the material rules in `../ray_materials.md`.
+  The pass accumulates premultiplied linear radiance and opacity, including fog
+  along the ray, in a full-resolution RGBA16F image. The compositor blends it
+  over the normally lit G-buffer or the sky before exposure. Existing reprojection,
+  denoising and reservoir reuse for the opaque hit use their original algorithms.
 - `denoiser.comp` reads the finished lobes and handles material composition,
   emissive/translucent composition, exposure and debug views. Normal output remains
   linear HDR until `bloom_composite.comp` applies bloom and the output curve.
@@ -136,4 +132,4 @@ Material `wave_scale` (0.01..100) multiplies wavelength and height together,
 preserving normal slope. `wave_strength` (0..10) multiplies slope; zero disables
 procedural waves while retaining any material normal map. These are authored in
 `.mat` patches and passed directly to the shader, with no global cvar multipliers.
-The refraction pass has no temporal history.
+The primary transparency signal is composited without temporal history.
