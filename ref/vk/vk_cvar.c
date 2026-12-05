@@ -54,7 +54,7 @@ void VK_LoadCvarsAfterInit( void )
 		vk_gi_sh_blur = gEngine.Cvar_Get("vk_gi_sh_blur", "1", FCVAR_GLCONFIG, "Enable rotated bilateral blur of indirect diffuse SH coefficients");
 		rt_gi_sh_temporal = gEngine.Cvar_Get("rt_gi_sh_temporal", "1", FCVAR_GLCONFIG, "Accumulate indirect diffuse SH history before spatial blur");
 		rt_gi_poisson = gEngine.Cvar_Get("rt_gi_poisson", "1", FCVAR_GLCONFIG, "Enable Poisson reconstruction of indirect diffuse SH");
-		rt_disable_reprojection = gEngine.Cvar_Get("rt_disable_reprojection", "0", FCVAR_GLCONFIG, "Disable SH and reflection temporal filtering; preserve path reservoir reuse");
+		rt_disable_reprojection = gEngine.Cvar_Get("rt_disable_reprojection", "0", FCVAR_GLCONFIG, "Disable direct light, diffuse SH and reflection temporal filtering; preserve path reservoir reuse");
 		rt_projected_sampling = gEngine.Cvar_Get("rt_projected_sampling", "0", FCVAR_GLCONFIG, "Use stochastic direct lighting with adaptive temporal accumulation");
 	} else {
 		rt_enable = gEngine.Cvar_Get( "rt_enable", "0", FCVAR_READ_ONLY, "DISABLED: Ray tracing is not supported by your hardware/drivers" );

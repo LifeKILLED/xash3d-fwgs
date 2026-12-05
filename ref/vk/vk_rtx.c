@@ -232,7 +232,7 @@ static struct UniformBuffer prepareUniformBuffer( const vk_ray_frame_render_args
 	// A change of signal representation must not blend in the previous mode.
 	cvar_t *const temporal_settings[] = {vk_gi_sh_blur, rt_gi_sh_temporal,
 		rt_gi_poisson, rt_denoise_gi_by_sh, rt_separated_reflection, rt_disable_reprojection,
-		rt_disable_gi, rt_spatial_reconstruction, rt_bounces};
+		rt_disable_gi, rt_spatial_reconstruction, rt_bounces, rt_projected_sampling};
 	for (size_t i = 0; i < sizeof(temporal_settings) / sizeof(temporal_settings[0]); ++i) {
 		if (temporal_settings[i]->flags & FCVAR_CHANGED) {
 			temporal_settings[i]->flags &= ~FCVAR_CHANGED;

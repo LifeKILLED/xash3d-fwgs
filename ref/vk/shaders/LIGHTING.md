@@ -2,7 +2,7 @@
 
 `rt.json` contains both direct-lighting modes in a single render graph.
 
-- Direct: LTC lookup + static joint-UV blue noise, followed by shadow preparation,
+- Direct: LTC lookup + frame-shifted joint-UV blue noise, followed by shadow preparation,
   Heitz noise, noise smoothing, horizontal and vertical shadow filters. Preparation
   encodes the correlated estimates once per pixel, outside the filter tap loops.
   The noise estimator reads separate diffuse/specular lighting signals with
@@ -12,11 +12,14 @@
   by increased exposure increases the filter footprint. Other lighting/emissive
   contributions are omitted from this visibility approximation; shading changes
   can also increase the estimated noise, but analytic shading is never blurred.
-  A 3x3 RMS noise smoothing step and square-root noise-to-sigma response keep
-  sparse visible edge texels from collapsing to an ineffective subpixel blur.
-  The filters process
-  correlated shadowed/unshadowed estimates. Analytic lighting stays at the center
-  pixel. This branch uses spatial shadow filtering.
+  Along each valid line segment, the noise estimator subtracts the gradient
+  variation explained by a single transition. A 3x3 box average smooths the
+  remaining noise estimate, and the Gaussian sigma scales linearly with it.
+  The vertical filter reprojects and accumulates the normalized shadowed and
+  unshadowed estimates in linear space for each lobe, with up to eight frames of
+  effective history. A surface-validated bilinear footprint and a current-frame
+  shadow range reduce stale history. The resulting ratio modulates current
+  analytic lighting at the center pixel.
 - Projected direct: `rt_projected_sampling 1` uses projected solid angle for
   polygon lights and stochastic visible-disc sampling for point lights. It
   re-evaluates one history donor per `3×3` block with the donor's original random
@@ -90,7 +93,8 @@ configuration.
 - `rt_gi_sh_temporal` defaults to 1 and controls coefficient history before blur.
   Existing saved values are respected; 0 copies current SH through this stage.
 - `rt_disable_reprojection 1` bypasses SH reprojection, reflection radiance
-  accumulation, and projected direct history. Path reservoir reuse remains separate.
+  accumulation, and both direct histories. Analytic direct uses a static noise
+  mask in this mode. Path reservoir reuse remains separate.
 
 Temporal histories reset when the resolution or signal settings change.
 The analytic shadow noise estimator and final compositor share previous-frame

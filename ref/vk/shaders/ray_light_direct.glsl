@@ -46,12 +46,17 @@ void main() {
 	const vec2 xi = vec2(0.0);
 #endif
 #ifdef HEITZ_SHADOWS
-    // Stable 128x128 screen-space mask, shared by all lights and both dispatches.
-    // UNORM8 bin centers keep barycentric variates strictly inside (0,1).
-    const int noise_texture = int(ubo.ubo.blue_noise_2d_texture);
-    const ivec2 noise_size = textureSize(textures[noise_texture], 0);
-    const vec4 noise = texelFetch(textures[noise_texture], pix % noise_size, 0);
-    heitz_light_random = (noise * 255.0 + 0.5) / 256.0;
+	// Shift the whole mask once per frame, consistently for both light passes.
+	const int noise_texture = int(ubo.ubo.blue_noise_2d_texture);
+	const ivec2 noise_size = textureSize(textures[noise_texture], 0);
+	ivec2 noise_offset = ivec2(0);
+	if ((ubo.ubo.renderer_flags & RENDERER_FLAG_DISABLE_REPROJECTION) == 0u) {
+		const uvec2 offset = pcg2d(uvec2(ubo.ubo.random_seed, 0x879a3b25u));
+		noise_offset = ivec2(offset % uvec2(noise_size));
+	}
+	const vec4 noise = texelFetch(textures[noise_texture], (pix + noise_offset) % noise_size, 0);
+	// UNORM8 bin centers keep barycentric variates strictly inside (0,1).
+	heitz_light_random = (noise * 255.0 + 0.5) / 256.0;
 #endif
 
 	const vec4 target    = ubo.ubo.inv_proj * vec4(uv.x, uv.y, 1, 1);

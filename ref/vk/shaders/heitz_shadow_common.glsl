@@ -1,6 +1,6 @@
 #include "heitz_shadow_config.glsl"
 // Heitz, Hill & McGuire, I3D 2018, sections 4.1-4.2.
-// Current-frame only. Filter correlated estimates before taking their ratio.
+// Filter correlated estimates before taking their ratio.
 const int HEITZ_MAX_RADIUS = 24;
 const float HEITZ_NOISE_TO_SIGMA = 16.0;
 const float HEITZ_MAX_SIGMA = 8.0;
@@ -36,12 +36,9 @@ float heitzGeometryWeight(vec4 center, vec3 normal, ivec2 p) {
 }
 
 vec2 heitzSigma(vec2 noise) {
-	// Second differences are averaged over line samples. A linear mapping makes
-	// sparse but visible texels request a subpixel sigma and remain untouched.
-	// A square-root response gives these low-amplitude signals a useful footprint
-	// without a discontinuous minimum radius or a noise rejection threshold.
-	// The scale/cap are experimental spatial-only settings, not author defaults.
-	return min(sqrt(max(noise, vec2(0.0))) * HEITZ_NOISE_TO_SIGMA, vec2(HEITZ_MAX_SIGMA));
+	// Heitz et al. section 4.2 uses a standard deviation proportional to noise.
+	// The scale and cap are tuned for this renderer's perceptual signal.
+	return min(noise * HEITZ_NOISE_TO_SIGMA, vec2(HEITZ_MAX_SIGMA));
 }
 
 vec3 heitzFilterEncode(vec3 value) {
@@ -51,12 +48,14 @@ vec3 heitzFilterEncode(vec3 value) {
     return value;
 #endif
 }
-vec3 heitzFilterDecodeRatio(vec3 numerator, vec3 denominator) {
-    vec3 ratio = heitzRatio(numerator, denominator);
+vec3 heitzFilterDecode(vec3 value) {
 #if HEITZ_GAMMA_FILTER
-    // For a pure power encoding the common filter normalization cancels.
-    return pow(ratio, vec3(HEITZ_FILTER_GAMMA));
+    return pow(value, vec3(HEITZ_FILTER_GAMMA));
 #else
-    return ratio;
+    return value;
 #endif
+}
+vec3 heitzFilterDecodeRatio(vec3 numerator, vec3 denominator) {
+    // For a pure power encoding the common filter normalization cancels.
+    return heitzFilterDecode(heitzRatio(numerator, denominator));
 }
