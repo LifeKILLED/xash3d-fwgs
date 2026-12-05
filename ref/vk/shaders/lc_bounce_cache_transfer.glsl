@@ -45,7 +45,7 @@ vec3 lcCacheBounceHit(int id, uint packed_normal, uint packed_color, vec3 direct
         return vec3(0);
     if (id == LC_CACHE_BOUNCE_SKY)
         return sampleSkybox(direction);
-    if (id == LC_CACHE_BOUNCE_REFRACTED_SKY)
+    if (id == LC_CACHE_BOUNCE_REDIRECTED_SKY)
         return lcCacheUnpackColor(packed_color);
 
     ivec2 target = lightcachePixel(uint(id - 1), ivec2(LIGHTCACHE_SIDE));

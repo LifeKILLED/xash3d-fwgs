@@ -3,7 +3,7 @@
 #include "noise.glsl"
 
 const int LC_CACHE_BOUNCE_SKY = -1;
-const int LC_CACHE_BOUNCE_REFRACTED_SKY = -2;
+const int LC_CACHE_BOUNCE_REDIRECTED_SKY = -2;
 const uint LC_CACHE_HIT_INDEX_MASK = 0x7ffffu;
 const uint LC_CACHE_PACKED_COLOR_MASK = 0x7fffffu;
 const float LC_CACHE_WATER_TRANSMISSION_STEPS = 253.0;

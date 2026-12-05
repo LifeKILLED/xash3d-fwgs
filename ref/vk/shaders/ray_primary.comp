@@ -118,40 +118,35 @@ vec3 cachedReflection(vec3 origin, vec3 direction, float roughness, float path_l
 	return sampleSkybox(direction, sky_lod);
 }
 
-vec3 shadeTranslucent(RayPayloadPrimary hit, vec4 lightmap_uv, vec3 incoming, float path_length,
-	float ior, float interface_opacity, float decal_revealage) {
-	vec3 G = normalDecode(hit.normals_gs.xy);
-	const vec3 N = interfaceNormal(incoming, G, normalDecode(hit.normals_gs.zw));
-	if (dot(incoming, G) > 0.0) G = -G;
+vec3 shadeTranslucent(rayQueryEXT rq, RayPayloadPrimary hit, OpticalInterface surface, vec3 incoming,
+	float path_length, bool dielectric, float decal_revealage) {
+	const vec3 G = surface.geometry_normal;
+	const vec3 N = surface.shading_normal;
 	const vec3 base_color = hit.base_color_a.rgb;
 	const float metalness = hit.material_rmxx.g;
 	const float opacity = clamp(hit.base_color_a.a, 0.0, 1.0);
+	const float shaded_coverage = dielectric ? 1.0 - decal_revealage : opacity;
+	const float diffuse_weight = shaded_coverage * (1.0 - metalness);
 	const bool reflections = (ubo.ubo.renderer_flags & RENDERER_FLAG_DISABLE_REFLECTION) == 0u;
 	bool has_lightmap = false;
 	vec3 irradiance = vec3(0);
-	if (metalness < 1.0) irradiance = lcCachedIrradiance(lightmap_uv, N, has_lightmap);
+	if (diffuse_weight > 0.0) irradiance = lcCachedIrradiance(rayLightmapUV(rq), N, has_lightmap);
 	vec3 reflected = vec3(0);
-	if (reflections || (metalness < 1.0 && !has_lightmap)) {
-		vec3 direction = reflect(incoming, N);
-		if (dot(direction, G) <= 0.0) direction = reflect(incoming, G);
-		const vec3 incident = cachedReflection(hit.hit_t.xyz + G * RAY_ORIGIN_OFFSET, direction,
+	if (reflections || (diffuse_weight > 0.0 && !has_lightmap)) {
+		const vec3 incident = cachedReflection(hit.hit_t.xyz + G * RAY_ORIGIN_OFFSET, surface.reflected,
 			clamp(hit.material_rmxx.r, 0.0, 1.0), path_length);
-		// Liquid boundaries often have no lightmap. Reuse this ray's cached radiance for their diffuse term.
+		// Unmapped alpha-blended surfaces and decals reuse the reflected ray for diffuse lighting.
 		if (!has_lightmap) irradiance = incident;
 		if (reflections) reflected = incident;
 	}
 	if (reflections) {
 		const vec3 F0 = mix(vec3(0.04), base_color, metalness);
 		const vec3 fresnel = mix(F0, vec3(1), pow(clamp(1.0 + dot(incoming, N), 0.0, 1.0), 5.0));
-		// The physical interface already put its Fresnel weight in alpha. Decals use ordinary shading.
-		const vec3 reflectance = ior > 0.0
-			? interface_opacity * decal_revealage * mix(vec3(1), base_color, metalness)
-				+ (1.0 - decal_revealage) * fresnel
-			: opacity * fresnel;
+		vec3 reflectance = shaded_coverage * fresnel;
+		if (dielectric) reflectance += vec3(decal_revealage * surface.reflectance);
 		reflected *= reflectance;
 	}
-	const vec3 diffuse = irradiance * base_color * (1.0 - metalness);
-	return opacity * (diffuse + hit.emissive.rgb) + reflected;
+	return diffuse_weight * irradiance * base_color + opacity * hit.emissive.rgb + reflected;
 }
 
 vec4 tracePrimaryPath(Ray ray, out RayPayloadPrimary background, out float first_hit) {
@@ -161,6 +156,7 @@ vec4 tracePrimaryPath(Ray ray, out RayPayloadPrimary background, out float first
 	vec3 radiance = vec3(0);
 	float weight = 1.0;
 	float path_length = 0.0;
+	float segment_offset = 0.0;
 	bool refracted = false;
 
 	for (int layer = 0; layer < MAX_PRIMARY_SEGMENTS; ++layer) {
@@ -177,9 +173,10 @@ vec4 tracePrimaryPath(Ray ray, out RayPayloadPrimary background, out float first
 		const float hit_t = rayQueryGetIntersectionTEXT(rq, true);
 		if (first) first_hit = hit_t;
 		RayPayloadPrimary hit = EMPTY_HIT;
-		primaryRayHit(rq, hit, path_length);
+		OpticalInterface surface;
+		primaryRayHit(rq, hit, path_length, surface);
 		const bool sky = hit.hit_t.w < 0.0;
-		const float segment_length = hit_t + (first ? 0.0 : RAY_ORIGIN_OFFSET);
+		const float segment_length = hit_t + segment_offset;
 		const float fog_distance = first
 			? (sky ? rtSkyFogDistance(ray.direction) : rtFogDepth(hit.hit_t.xyz))
 			: (fog.liquid ? segment_length : abs((ubo.ubo.view * vec4(ray.direction * segment_length, 0.0)).z));
@@ -193,9 +190,9 @@ vec4 tracePrimaryPath(Ray ray, out RayPayloadPrimary background, out float first
 			rayQueryGetIntersectionGeometryIndexEXT(rq, true));
 		const Material material = getKusok(kusok_index).material;
 		const ModelHeader model = getModelHeader(rayQueryGetIntersectionInstanceIdEXT(rq, true));
-		const float interface_opacity = hit.base_color_a.a;
+		const bool dielectric = material.refraction_ior > 0.0;
 		const float decal_revealage = traceDecals(hit);
-		if (model.mode != MATERIAL_MODE_TRANSLUCENT && material.refraction_ior <= 0.0) {
+		if (model.mode != MATERIAL_MODE_TRANSLUCENT && !dielectric) {
 			background = hit;
 			background.hit_t.w += path_length;
 			if (refracted) background.prev_pos_t.w = encodePrimaryView(-ray.direction);
@@ -207,26 +204,25 @@ vec4 tracePrimaryPath(Ray ray, out RayPayloadPrimary background, out float first
 
 		const float opacity = clamp(hit.base_color_a.a, 0.0, 1.0);
 		if (opacity > 0.0 && weight > 0.0) {
-			radiance += weight * shadeTranslucent(hit, rayLightmapUV(rq), ray.direction, path_length + hit_t,
-				material.refraction_ior, interface_opacity, decal_revealage);
-			weight *= 1.0 - opacity;
+		radiance += weight * shadeTranslucent(rq, hit, surface, ray.direction,
+				path_length + segment_length, dielectric, decal_revealage);
 		}
+		weight *= dielectric ? (1.0 - surface.reflectance) * decal_revealage : 1.0 - opacity;
 		if (weight < MIN_TRANSMISSION || layer + 1 == MAX_PRIMARY_SEGMENTS) {
 			weight = 0.0;
 			break;
 		}
 
 		rtCrossLiquid(fog, material, ray.direction, hit.normals_gs);
-		ray.direction = transmittedDirection(ray.direction, hit.normals_gs, material.refraction_ior);
-		if (dot(ray.direction, ray.direction) < 1e-8) {
-			weight = 0.0;
-			break;
-		}
-		ray.direction = normalize(ray.direction);
+		ray.direction = normalize(surface.transmitted);
 		refracted = refracted || material.refraction_ior > 1.0;
-		ray.origin = hit.hit_t.xyz + ray.direction * RAY_ORIGIN_OFFSET;
+		// Move across the geometric plane even at grazing angles, clear of the hit triangle and its coplanar copies.
+		const bool offset_from_plane = dielectric || (material.surface_flags & SURFACE_FLAG_LIQUID) != 0u;
+		const vec3 origin_offset = (offset_from_plane ? -surface.geometry_normal : ray.direction) * RAY_ORIGIN_OFFSET;
+		ray.origin = hit.hit_t.xyz + origin_offset;
 		ray.dist = SECONDARY_RAY_DISTANCE;
-		path_length += hit_t + RAY_ORIGIN_OFFSET;
+		path_length += segment_length;
+		segment_offset = max(0.0, dot(ray.direction, origin_offset));
 	}
 	return vec4(clamp(radiance, vec3(0), vec3(65504)), 1.0 - weight);
 }

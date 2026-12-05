@@ -48,14 +48,14 @@ vec3 tracePath(uint seed, vec3 P, vec3 G, out vec3 first_direction, out float fi
 
     first_direction = direction;
     rayQueryEXT query;
-    LcDiffuseRay ray = lcTraceDiffuseRay(query, P + G * 0.01, direction);
-    first_distance = ray.crossed_water ? ray.first_distance : 0.0;
-    if (ray.transmission == 0.0 || rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
+    LcDiffuseRay ray = lcTraceDiffuseRay(query, P + G * 0.01, direction, random.z);
+    first_distance = ray.redirected ? ray.first_distance : 0.0;
+    if (rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
         return ray.blending.rgb;
 
     vec4 uv = rayLightmapUV(query);
     if (uv.w == 0.0)
-        return ray.blending.rgb + ray.blending.a * ray.transmission * sampleSkybox(ray.direction);
+        return ray.blending.rgb + ray.blending.a * sampleSkybox(ray.direction);
 
     first_distance = ray.first_distance;
     if (uv.z <= 0.0)
@@ -65,7 +65,7 @@ vec3 tracePath(uint seed, vec3 P, vec3 G, out vec3 first_direction, out float fi
     primaryRayHit(query, payload);
     // The cache already contains all diffuse transfers beyond this hit.
     vec3 radiance = payload.base_color_a.rgb * lcCachedIrradiance(uv, normalDecode(payload.normals_gs.xy));
-    return ray.blending.rgb + ray.blending.a * ray.transmission * radiance;
+    return ray.blending.rgb + ray.blending.a * radiance;
 }
 
 void main()

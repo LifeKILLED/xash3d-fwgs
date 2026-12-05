@@ -67,11 +67,12 @@
 - Transparency: `primary_ray` follows one transmitted path and writes the first
   opaque hit to the full-resolution G-buffer. Its final segment supplies the
   view vector for direct lighting and reflection tracing. Each translucent
-  interface uses cached diffuse lighting, emission and one reflected ray shaded
-  from the cache or skybox. Positive `refraction_ior` supplies the Fresnel opacity
-  before decals. Opaque decal coverage stops transmission and covers underlying
-  emission. Unmapped interfaces reuse the reflected ray's radiance for their
-  diffuse term. Vanilla face culling and two-sided liquid and physical interfaces
+  interface uses emission and one reflected ray shaded from the cache or skybox.
+  Positive `refraction_ior` splits the transport into dielectric reflection and
+  transmission by Fresnel. Legacy alpha and decal coverage add cached diffuse
+  lighting and reuse the reflected ray's radiance when their surface has no
+  cache entry. Opaque decal coverage stops transmission and covers underlying
+  emission. Vanilla face culling and two-sided liquid and physical interfaces
   follow the material rules in `../ray_materials.md`.
   The pass accumulates premultiplied linear radiance and opacity, including fog
   along the ray, in a full-resolution RGBA16F image. The compositor blends it

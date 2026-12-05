@@ -16,8 +16,9 @@ also retain the engine's `movevars.wateralpha`. A fully opaque surface stays
 opaque; zero alpha reveals the background. Vanilla translucent faces follow the
 raster winding/culling convention for both primary and continued rays; the
 back face of a closed brush is not an additional alpha layer. Distinct panes
-still blend independently. Liquids remain two-sided for vanilla views from below and physical entry/exit. Coincident reversed BSP water copies are removed before tessellation. Surface color, diffuse/specular
-lighting, and emission all participate in the surface result. Existing `.rad`
+still blend independently. Liquids remain two-sided for vanilla views from below and physical entry/exit.
+Coincident reversed BSP water copies marked `SURF_UNDERWATER` are skipped before tessellation.
+Surface color, diffuse/specular lighting, and emission all participate in the surface result. Existing `.rad`
 and per-surface `_light` emission sources are preserved.
 
 **Water:** explicitly set the following in a `.mat` block:
@@ -27,7 +28,6 @@ and per-surface `_light` emission sources are preserved.
     "for" "!WATERBLUE"
     "inherit" "$current"
     "refraction_ior" "1.333"
-    "metalness" "1"
     "roughness" "0"
     "wave_scale" "1"
     "wave_strength" "1"
@@ -35,12 +35,17 @@ and per-surface `_light` emission sources are preserved.
 ```
 
 A positive `refraction_ior` replaces texture/material/entity alpha with exact
-Fresnel reflectance at the ray hit. The same Fresnel value weights the interface
-reflection. The water patch explicitly sets `metalness 1` and `roughness 0` for
-a tinted mirror response. Translucent diffuse lighting comes from the light
-cache. A single mirror ray samples the reflection hit's light cache, material
-color and emission, or the skybox with a roughness-dependent mip level. An
-interface without a lightmap reuses that radiance for its diffuse lighting.
+Fresnel reflectance at the ray hit. The uncovered dielectric interface reflects
+with weight `F` and transmits with weight `1-F`. A single mirror ray samples the
+reflection hit's light cache, material color and emission, or the skybox with a
+roughness-dependent mip level. The reflected surface supplies the color of the
+dielectric reflection. Legacy alpha materials and decals use cached diffuse
+lighting, with the mirror ray as a fallback when their surface has no cache entry.
+
+The geometric triangle normal is oriented toward the incoming ray. When a
+perturbed normal would send either ray to the wrong side, both directions and
+Fresnel are recalculated using the geometric normal. Secondary rays use a small
+offset on their side of the plane to clear coplanar copies.
 
 Decals are applied after IOR-to-alpha conversion, on primary and subsequent
 hits. A decal of coverage `D` produces `alpha = D + (1-D)*surface_alpha`.

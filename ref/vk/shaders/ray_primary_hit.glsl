@@ -22,24 +22,44 @@ vec4 sampleTexture(uint tex_index, vec2 uv, vec4 uv_lods) {
 #endif
 }
 
-// Oriented shading normal and IOR ratio for this ray/interface. Geometry normals stay
-// unflipped in the payload so entry/exit remains available after decal composition.
-vec3 interfaceNormal(vec3 direction, vec3 geometry_normal, vec3 shading_normal) {
-    if (dot(direction, geometry_normal) > 0.0) {
-        geometry_normal = -geometry_normal;
-        shading_normal = -shading_normal;
-    }
-    return dot(direction, shading_normal) < -0.001 ? shading_normal : geometry_normal;
+struct OpticalInterface {
+	vec3 geometry_normal;
+	vec3 shading_normal;
+	vec3 reflected;
+	vec3 transmitted;
+	float reflectance;
+};
+
+OpticalInterface interfaceDirections(vec3 direction, vec3 G, vec3 N, float eta) {
+	const float F = dielectricFresnel(-dot(direction, N), eta);
+	const vec3 transmitted = eta == 1.0 ? direction : (F == 1.0 ? vec3(0) : refract(direction, N, eta));
+	return OpticalInterface(G, N, reflect(direction, N), transmitted, F);
 }
 
-vec3 transmittedDirection(vec3 direction, vec4 normals, float ior) {
-    if (ior <= 1.0) return direction;
-    vec3 g = normalDecode(normals.xy);
-    float eta = dot(direction, g) < 0.0 ? 1.0 / ior : ior;
-    return refract(direction, interfaceNormal(direction, g, normalDecode(normals.zw)), eta);
+OpticalInterface resolveInterface(vec3 direction, vec3 G, vec3 N, float ior) {
+	const bool exiting = dot(direction, G) > 0.0;
+	const float eta = ior <= 1.0 ? 1.0 : (exiting ? ior : 1.0 / ior);
+	if (exiting) {
+		G = -G;
+		N = -N;
+	}
+	if (dot(G, N) > 0.0 && dot(direction, N) < -0.001) {
+		const OpticalInterface surface = interfaceDirections(direction, G, N, eta);
+		if (dot(surface.reflected, G) > 0.0 &&
+			(surface.reflectance == 1.0 || dot(surface.transmitted, G) < 0.0))
+			return surface;
+	}
+	// Re-evaluate the whole split on the real plane when a perturbed normal sends a ray across the wrong side.
+	OpticalInterface surface = interfaceDirections(direction, G, G, eta);
+	if (eta != 1.0 && dot(surface.transmitted, G) >= 0.0) {
+		// At numerical grazing incidence there is no usable transmitted ray.
+		surface.reflectance = 1.0;
+		surface.transmitted = vec3(0);
+	}
+	return surface;
 }
 
-void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload, float previous_distance) {
+void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload, float previous_distance, out OpticalInterface surface) {
 	const float hitT = rayQueryGetIntersectionTEXT(rq, true);  //gl_HitTEXT;
 	const float cone_width = ubo.ubo.ray_cone_width * (1.0 + previous_distance / max(hitT, 0.001));
 	Geometry geom = readHitGeometry(rq, cone_width, rayQueryGetIntersectionBarycentricsEXT(rq, true));
@@ -155,13 +175,12 @@ void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload, float previo
 	payload.base_color_a *= color;
 	payload.emissive.rgb *= color.rgb;
 
-	// IOR only replaces the opacity. Decals blend this ordinary alpha afterwards.
-	if (material.refraction_ior > 0.0) {
-		float eta = dot(rayDirection, geom.normal_geometry) < 0.0
-			? 1.0 / material.refraction_ior : material.refraction_ior;
-		vec3 n = interfaceNormal(rayDirection, geom.normal_geometry, geom.normal_shading);
-		payload.base_color_a.a = dielectricFresnel(clamp(-dot(rayDirection, n), 0.0, 1.0), eta);
-	} else if (model.mode != MATERIAL_MODE_TRANSLUCENT) {
+	// Keep the raw geometry normal in the payload for medium transitions and decals.
+	if (material.refraction_ior > 0.0 || model.mode == MATERIAL_MODE_TRANSLUCENT) {
+		surface = resolveInterface(rayDirection, geom.normal_geometry, geom.normal_shading, material.refraction_ior);
+		if (material.refraction_ior > 0.0)
+			payload.base_color_a.a = surface.reflectance;
+	} else {
 		payload.base_color_a.a = 1.0;
 	}
 	payload.material_rmxx.ba = vec2(0.0);
@@ -183,6 +202,11 @@ void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload, float previo
 		const uint hash = xxhash32(geom.kusok_index + primitive_index * 2246822519U);
 		payload.emissive.rgb = vec3(0xff & (hash>>16), 0xff & (hash>>8), 0xff & hash) / 255.;
 	}
+}
+
+void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload, float previous_distance) {
+	OpticalInterface surface;
+	primaryRayHit(rq, payload, previous_distance, surface);
 }
 
 void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload) {

@@ -24,26 +24,26 @@ layout(set = 0, binding = 21, rgba32f) uniform writeonly image2D out_lc_bounce_n
 layout(set = 0, binding = 22, rgba32f) uniform writeonly image2D out_lc_bounce_colors0;
 layout(set = 0, binding = 23, rgba32f) uniform writeonly image2D out_lc_bounce_blending;
 
-int traceCacheRay(vec3 position, vec3 direction, out uint packed_normal, out uint packed_color,
+int traceCacheRay(vec3 position, vec3 direction, float interface_sample, out uint packed_normal, out uint packed_color,
     out vec4 blending, out float water_transmission)
 {
     packed_normal = 0u;
     packed_color = 0u;
     rayQueryEXT query;
-    LcDiffuseRay ray = lcTraceDiffuseRay(query, position, direction);
+    LcDiffuseRay ray = lcTraceDiffuseRay(query, position, direction, interface_sample);
     water_transmission = 0.0;
-    if (ray.crossed_water && ray.transmission > 0.0 && (ubo.ubo.debug_flags & DEBUG_FLAG_WHITE_FURNACE) == 0u)
-        water_transmission = ray.transmission * exp(-ray.water_density * ray.first_distance);
+    if (ray.crossed_water && (ubo.ubo.debug_flags & DEBUG_FLAG_WHITE_FURNACE) == 0u)
+        water_transmission = exp(-ray.water_density * ray.first_distance);
     blending = ray.blending;
 
-    if (ray.transmission == 0.0 || rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
+    if (rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionTriangleEXT)
         return 0;
 
     vec4 uv = rayLightmapUV(query);
     if (uv.w == 0.0) {
-        if (ray.crossed_water) {
-            packed_color = lcCachePackColor(sampleSkybox(ray.direction) * ray.transmission);
-            return LC_CACHE_BOUNCE_REFRACTED_SKY;
+        if (ray.redirected) {
+            packed_color = lcCachePackColor(sampleSkybox(ray.direction));
+            return LC_CACHE_BOUNCE_REDIRECTED_SKY;
         }
         return LC_CACHE_BOUNCE_SKY;
     }
@@ -61,7 +61,7 @@ int traceCacheRay(vec3 position, vec3 direction, out uint packed_normal, out uin
         color = vec3(1);
 
     packed_normal = lcCachePackNormal(normalEncode(geometry.normal_geometry));
-    packed_color = lcCachePackColor(color * ray.transmission);
+    packed_color = lcCachePackColor(color);
     return int(id);
 }
 
@@ -78,7 +78,8 @@ void updatePixel(ivec2 pix)
             vec3 direction = lcCacheBounceDirection(pix, i, normal, ubo.ubo.frame_counter);
             vec4 blend;
             float water_transmission;
-            int id = traceCacheRay(position, direction, normals[i], colors[i], blend, water_transmission);
+            float interface_sample = uintToFloat01(xxhash32(uvec4(uvec2(pix), uint(i), ubo.ubo.frame_counter)));
+            int id = traceCacheRay(position, direction, interface_sample, normals[i], colors[i], blend, water_transmission);
             hits[i] = lcCachePackHit(id, blend.a);
             blending[i] = lcCachePackBlending(blend.rgb, water_transmission);
         }
