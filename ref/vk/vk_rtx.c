@@ -50,6 +50,7 @@ static struct {
 
 	struct vk_meatpipe_s *meatpipe;
 	rt_resource_t *meatpipe_out;
+	qboolean projected_sampling, requested_projected_sampling;
 
 	matrix4x4 prev_proj, prev_view;
 	matrix4x4 prev_inv_proj, prev_inv_view;
@@ -262,7 +263,7 @@ static struct UniformBuffer prepareUniformBuffer( const vk_ray_frame_render_args
 						  SET_RENDERER_FLAG(vk_gi_sh_blur, RENDERER_FLAG_GI_SH_BLUR) |
 						  SET_RENDERER_FLAG(rt_gi_sh_temporal, RENDERER_FLAG_GI_SH_TEMPORAL) |
 						  SET_RENDERER_FLAG(rt_disable_reprojection, RENDERER_FLAG_DISABLE_REPROJECTION) |
-						  SET_RENDERER_FLAG(rt_projected_sampling, RENDERER_FLAG_PROJECTED_SAMPLING) |
+						  (g_rtx.projected_sampling ? RENDERER_FLAG_PROJECTED_SAMPLING : 0) |
 						  RENDERER_FLAG_FIREFLY_REJECTION;
 #undef SET_RENDERER_FLAG
 
@@ -315,7 +316,9 @@ static void destroyMeatpipe(void) {
 }
 
 static qboolean reloadMeatpipe(void) {
-	struct vk_meatpipe_s *const newpipe = R_VkMeatpipeCreateFromFile("rt.meat");
+	const qboolean projected = CVAR_TO_BOOL(rt_projected_sampling);
+	g_rtx.requested_projected_sampling = projected;
+	struct vk_meatpipe_s *const newpipe = R_VkMeatpipeCreateFromFile(projected ? "rt_projected.meat" : "rt.meat");
 	if (!newpipe)
 		return false;
 
@@ -325,6 +328,8 @@ static qboolean reloadMeatpipe(void) {
 	destroyMeatpipe();
 
 	g_rtx.meatpipe = newpipe;
+	g_rtx.projected_sampling = projected;
+	g_rtx.discontinuity = true;
 	g_rtx.lightcache_needs_init = true;
 	g_rtx.meatpipe_out = R_VkResourceFindByName("dest");
 	ASSERT(g_rtx.meatpipe_out);
@@ -351,7 +356,7 @@ static void reloadOrResizeIfNeeded(const vk_ray_frame_render_args_t* args) {
 		need_resize = true;
 	}
 
-	if (g_rtx.reload_pipeline) {
+	if (g_rtx.reload_pipeline || g_rtx.requested_projected_sampling != CVAR_TO_BOOL(rt_projected_sampling)) {
 		WARN("Reloading RTX shaders/pipelines");
 		XVK_CHECK(vkDeviceWaitIdle(vk_core.device));
 

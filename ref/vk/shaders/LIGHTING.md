@@ -1,6 +1,8 @@
 # Lighting passes
 
-`rt.json` contains both direct-lighting modes in a single render graph.
+`rt.json` builds two direct-lighting variants. Changing `rt_projected_sampling`
+loads the selected variant and invalidates temporal history. The bypassed passes
+and their branch-local images, including history, are absent from that graph.
 
 - Direct: LTC lookup + frame-shifted joint-UV blue noise, followed by shadow preparation,
   Heitz noise, noise smoothing, horizontal and vertical shadow filters. Preparation
@@ -26,8 +28,8 @@
   vector. Filtered temporal gradients control separate diffuse and specular
   histories with bilinear surface reprojection. The default of `0` selects LTC
   and Heitz. See [the implementation plan](PROJECTED_DIRECT_ASVGF_PLAN.md).
-- Direct resolve selects the active mode's diffuse and specular results for
-  the compositor and the existing diffuse GI anti-lag gate.
+- Each variant binds its own diffuse and specular results directly to the
+  compositor and the diffuse GI anti-lag gate.
 - Cache: CPU uploads surface ranges on initialization and brush transforms each
   frame. GPU clear/raster passes prepare the lightmap geometry, then point and
   polygon passes refresh its direct diffuse SH. A blue-noise ray pass records
@@ -78,9 +80,13 @@
   along the ray, in a full-resolution RGBA16F image. The compositor blends it
   over the normally lit G-buffer or the sky before exposure. Existing reprojection,
   denoising and reservoir reuse for the opaque hit use their original algorithms.
-- `denoiser.comp` reads the finished lobes and handles material composition,
-  emissive/translucent composition, exposure and debug views. Normal output remains
-  linear HDR until `bloom_composite.comp` applies bloom and the output curve.
+- `mix_direct` initializes the linear HDR opaque color after direct lighting.
+  `mix_diffuse_gi` and `mix_reflection` add their resolved lobes immediately
+  after each branch. The mixes apply material weighting and select the lobes
+  used by debug views.
+- `postprocess.comp` composites translucency and emission, meters exposure
+  and generates the bloom source from the accumulated opaque color.
+  `bloom_composite.comp` applies bloom and the output curve.
 
 `rt_bounces 0` disables screen-space diffuse GI and positive values enable it.
 `rt_denoise_gi_by_sh` and
@@ -103,6 +109,24 @@ auto exposure. Projected direct history uses linear radiance before exposure.
 
 Build from the repository root with `python waf build`.
 
+## Storage images
+
+Sebastian reflects each active shader and records the first and last pass that
+binds each image. Two temporary images can use the same physical image when
+their intervals are disjoint and their formats and extents match. Each
+`prev_*` image and its current-frame partner normally keep their own
+allocations. `$images.single_history` lists history outputs that can be
+overwritten on the same image. List only outputs that write every readable
+texel or invalidate omitted texels through a frame stamp. Reads before the
+first write use the persistent image directly. Later reads use a copy taken
+just before that write. Snapshot images share the regular temporary pool.
+Use `$images.persistent` for other cross-frame state such as the lightmap G-buffer.
+
+`$images.extents` defines fixed sizes or per-axis frame divisors. Divisions
+round up, and `tiles` can multiply the resulting dimensions for packed images.
+Passes can select a named extent with `dispatch`. For a count before and after
+pooling, run Sebastian with `--image-stats` and the desired `--variant`.
+
 ## HDR bloom
 
 `rt_bloom` defaults to 1; 0 preserves the original display conversion and bypasses
@@ -116,16 +140,16 @@ The soft bright pass operates separately on exposed emission and material-shaded
 lighting, after revealage. Sky is identified by nonpositive primary hit distance.
 Legacy additive sprites remain composited in sRGB and do not feed bloom.
 
-The built-in resource manager creates two full-resolution RGBA16F bloom images.
-The compositor initially writes the full-resolution source to `bloom_a`.
+The compositor initially writes the full-resolution RGBA16F source to
+`bloom_a`. The other ping-pong image, `bloom_b`, is half-width.
 Five 13-tap downsample passes pack floor-sized levels (1/2 through 1/32) vertically
 into the two ping-pong images. Four tent upsample passes reconstruct level zero.
 Each pass copies earlier levels needed by later passes to the opposite image;
 there is no in-dispatch read/write aliasing. Sampling clamps to each rectangle,
 including at odd resolutions. Tiny render targets automatically reduce the level
 count. Inactive levels are skipped, with earlier rectangles copied through so
-the final result always resides in `bloom_b`. Dispatch sizes and allocation remain
-under the existing resource manager; invocations outside useful rectangles exit.
+the final result always resides in `bloom_b`. Pyramid passes dispatch over the
+half-width atlas, and invocations outside useful rectangles exit.
 
 The final pass adds bloom to exposed linear HDR, converts to sRGB, then performs
 legacy additive blending. Auto-exposure continues metering the unexposed scene,

@@ -18,7 +18,6 @@ void main()
     if (ubo.ubo.lightcache_init_frame != ubo.ubo.frame_counter)
         return;
 
-    // Images use the graph's backing allocation; the LM atlas occupies 512x512.
     for (int y = int(gl_GlobalInvocationID.y); y < 512; y += int(gl_NumWorkGroups.y) * 8)
         for (int x = int(gl_GlobalInvocationID.x); x < 512; x += int(gl_NumWorkGroups.x) * 8) {
             imageStore(out_lc_local_position, ivec2(x, y), vec4(0));

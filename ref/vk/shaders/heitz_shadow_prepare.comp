@@ -21,7 +21,6 @@ layout(set = 0, binding = 19, rgba16f) uniform readonly image2D legacy_blend;
 layout(set = 0, binding = 20, rgba16f) uniform writeonly image2D out_heitz_encoded_sd;
 layout(set = 0, binding = 21, rgba16f) uniform writeonly image2D out_heitz_encoded_ud;
 layout(set = 0, binding = 22, rgba16f) uniform writeonly image2D out_heitz_encoded_ss;
-layout(set = 0, binding = 23, rgba16f) uniform writeonly image2D out_heitz_encoded_us;
 layout(set = 0, binding = 24, rgba16f) uniform writeonly image2D out_heitz_perceptual_diffuse;
 layout(set = 0, binding = 25, rgba16f) uniform writeonly image2D out_heitz_perceptual_specular;
 
@@ -36,10 +35,10 @@ void main() {
 	if (!heitzInside(p, res)) return;
 	vec3 sd, ud, ss, us;
 	heitzRaw(p, sd, ud, ss, us);
-	imageStore(out_heitz_encoded_sd, p, vec4(heitzFilterEncode(sd), 0.0));
-	imageStore(out_heitz_encoded_ud, p, vec4(heitzFilterEncode(ud), 0.0));
-	imageStore(out_heitz_encoded_ss, p, vec4(heitzFilterEncode(ss), 0.0));
-	imageStore(out_heitz_encoded_us, p, vec4(heitzFilterEncode(us), 0.0));
+	const vec3 encoded_us = heitzFilterEncode(us);
+	imageStore(out_heitz_encoded_sd, p, vec4(heitzFilterEncode(sd), encoded_us.x));
+	imageStore(out_heitz_encoded_ud, p, vec4(heitzFilterEncode(ud), encoded_us.y));
+	imageStore(out_heitz_encoded_ss, p, vec4(heitzFilterEncode(ss), encoded_us.z));
 
 	const vec3 diffuse_color = SRGBtoLINEAR(imageLoad(base_color_a, p).rgb)
 		* (1.0 - imageLoad(material_rmxx, p).g);

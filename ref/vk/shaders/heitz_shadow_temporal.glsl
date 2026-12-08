@@ -49,10 +49,10 @@ vec2 heitzHistoryConfidence(ivec2 p, ivec2 res, vec4 center, vec3 normal,
 	for (int i = 0; i < 4; ++i) {
 		const ivec2 tap = p + offsets[i];
 		if (!heitzInside(tap, res) || heitzGeometryWeight(center, normal, tap) < 0.5) continue;
-		const vec3 ud = imageLoad(heitz_horizontal_ud, tap).rgb;
-		const vec3 us = imageLoad(heitz_horizontal_us, tap).rgb;
-		const vec3 tap_d = heitzFilterDecodeRatio(imageLoad(heitz_horizontal_sd, tap).rgb, ud);
-		const vec3 tap_s = heitzFilterDecodeRatio(imageLoad(heitz_horizontal_ss, tap).rgb, us);
+		vec3 sd, ud, ss, us;
+		heitzHorizontal(tap, sd, ud, ss, us);
+		const vec3 tap_d = heitzFilterDecodeRatio(sd, ud);
+		const vec3 tap_s = heitzFilterDecodeRatio(ss, us);
 		const bvec3 valid_d = greaterThan(ud, vec3(0.0));
 		const bvec3 valid_s = greaterThan(us, vec3(0.0));
 		lo_d = mix(lo_d, min(lo_d, tap_d), valid_d);

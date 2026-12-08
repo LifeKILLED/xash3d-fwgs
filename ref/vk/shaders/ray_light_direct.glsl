@@ -102,21 +102,27 @@ void main() {
 #ifdef HEITZ_SHADOWS
 	imageStore(out_heitz_point_analytic_diffuse, pix, vec4(heitz_analytic_diffuse, 0.0));
 	imageStore(out_heitz_point_analytic_specular, pix, vec4(heitz_analytic_specular, 0.0));
-	imageStore(out_heitz_point_unshadowed_diffuse, pix, vec4(heitz_unshadowed_diffuse, 0.0));
-	imageStore(out_heitz_point_unshadowed_specular, pix, vec4(heitz_unshadowed_specular, 0.0));
-#endif
+	imageStore(out_heitz_point_unshadowed_diffuse, pix, vec4(heitz_unshadowed_diffuse, heitz_unshadowed_specular.z));
+	// Unshadowed specular RGB occupies the alpha channels of these three images.
+	imageStore(out_light_point_diffuse, pix, vec4(diffuse, heitz_unshadowed_specular.x));
+	imageStore(out_light_point_specular, pix, vec4(specular, heitz_unshadowed_specular.y));
+#else
 	imageStore(out_light_point_diffuse, pix, vec4(diffuse, 0.f));
 	imageStore(out_light_point_specular, pix, vec4(specular, 0.f));
+#endif
 #endif
 
 #if LIGHT_POLYGON
 #ifdef HEITZ_SHADOWS
 	imageStore(out_heitz_poly_analytic_diffuse, pix, vec4(heitz_analytic_diffuse, 0.0));
 	imageStore(out_heitz_poly_analytic_specular, pix, vec4(heitz_analytic_specular, 0.0));
-	imageStore(out_heitz_poly_unshadowed_diffuse, pix, vec4(heitz_unshadowed_diffuse, 0.0));
-	imageStore(out_heitz_poly_unshadowed_specular, pix, vec4(heitz_unshadowed_specular, 0.0));
-#endif
+	imageStore(out_heitz_poly_unshadowed_diffuse, pix, vec4(heitz_unshadowed_diffuse, heitz_unshadowed_specular.z));
+	// Unshadowed specular RGB occupies the alpha channels of these three images.
+	imageStore(out_light_poly_diffuse, pix, vec4(diffuse, heitz_unshadowed_specular.x));
+	imageStore(out_light_poly_specular, pix, vec4(specular, heitz_unshadowed_specular.y));
+#else
 	imageStore(out_light_poly_diffuse, pix, vec4(diffuse, 0.f));
 	imageStore(out_light_poly_specular, pix, vec4(specular, 0.f));
+#endif
 #endif
 }

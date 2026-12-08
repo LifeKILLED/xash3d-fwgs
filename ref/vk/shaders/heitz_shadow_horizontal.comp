@@ -13,7 +13,6 @@ layout(set = 0, binding = 3, rgba16f) uniform readonly image2D heitz_noise_blurr
 layout(set = 0, binding = 12, rgba16f) uniform writeonly image2D out_heitz_horizontal_sd;
 layout(set = 0, binding = 13, rgba16f) uniform writeonly image2D out_heitz_horizontal_ud;
 layout(set = 0, binding = 14, rgba16f) uniform writeonly image2D out_heitz_horizontal_ss;
-layout(set = 0, binding = 15, rgba16f) uniform writeonly image2D out_heitz_horizontal_us;
 void main() {
 	if ((ubo.ubo.renderer_flags & RENDERER_FLAG_PROJECTED_SAMPLING) != 0u) return;
 	const ivec2 p = ivec2(gl_GlobalInvocationID.xy), res = ubo.ubo.res;
@@ -37,8 +36,8 @@ void main() {
 		sd += tsd*w.x; ud += tud*w.x; ss += tss*w.y; us += tus*w.y;
 		total += w;
 	}
-	imageStore(out_heitz_horizontal_sd, p, vec4(sd / total.x, 0.0));
-	imageStore(out_heitz_horizontal_ud, p, vec4(ud / total.x, 0.0));
-	imageStore(out_heitz_horizontal_ss, p, vec4(ss / total.y, 0.0));
-	imageStore(out_heitz_horizontal_us, p, vec4(us / total.y, 0.0));
+	const vec3 filtered_us = us / total.y;
+	imageStore(out_heitz_horizontal_sd, p, vec4(sd / total.x, filtered_us.x));
+	imageStore(out_heitz_horizontal_ud, p, vec4(ud / total.x, filtered_us.y));
+	imageStore(out_heitz_horizontal_ss, p, vec4(ss / total.y, filtered_us.z));
 }

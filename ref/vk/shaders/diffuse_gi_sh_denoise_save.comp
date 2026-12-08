@@ -39,7 +39,10 @@ void main() {
 	}
 
 	if ((ubo.ubo.renderer_flags & RENDERER_FLAG_DENOISE_GI_BY_SH) == 0) {
-		imageStore(out_indirect_diffuse_denoised_by_sh, pix, imageLoad(firefly_filtered_diffuse, min(pix / 2, res / 2 - 1)));
+		ivec2 bounce_res = res / 2;
+		vec4 diffuse = all(greaterThan(bounce_res, ivec2(0)))
+			? imageLoad(firefly_filtered_diffuse, min(pix / 2, bounce_res - 1)) : vec4(0.0);
+		imageStore(out_indirect_diffuse_denoised_by_sh, pix, diffuse);
 		return;
 	}
 

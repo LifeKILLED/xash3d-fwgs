@@ -71,7 +71,7 @@ vec3 tracePath(uint seed, vec3 P, vec3 G, out vec3 first_direction, out float fi
 void main()
 {
     ivec2 pix = ivec2(gl_GlobalInvocationID.xy), res = ubo.ubo.res;
-    if (any(greaterThanEqual(pix, res)))
+    if (any(greaterThanEqual(pix, res / 2)))
         return;
 
     imageStore(out_indirect_diffuse, pix, vec4(0));
@@ -80,8 +80,7 @@ void main()
     imageStore(out_temporal_lc_bounce_path, pix, vec4(0));
     imageStore(out_temporal_lc_bounce_reservoir, pix, vec4(0));
 
-    // Only the first quadrant belongs to the path/SH sample. Others stay zero.
-    if (any(greaterThanEqual(pix, res / 2)) || ubo.ubo.bounce_count == 0u ||
+    if (ubo.ubo.bounce_count == 0u ||
         (ubo.ubo.renderer_flags & RENDERER_FLAG_DISABLE_GI) != 0u)
         return;
 

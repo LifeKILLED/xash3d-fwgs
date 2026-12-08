@@ -49,6 +49,12 @@ void main() {
 		resolved_specular *= imageLoad(heitz_poly_analytic_specular, p).rgb
 			+ imageLoad(heitz_point_analytic_specular, p).rgb;
 	}
-	imageStore(out_heitz_direct_diffuse, p, vec4(resolved_diffuse, 0.0));
-	imageStore(out_heitz_direct_specular, p, vec4(resolved_specular, 0.0));
+	vec2 debug_sigma = vec2(0.0);
+	if (ubo.ubo.debug_display_only == DEBUG_DISPLAY_SHADOW_SIGMA_DIFF ||
+		ubo.ubo.debug_display_only == DEBUG_DISPLAY_SHADOW_SIGMA_SPEC)
+		debug_sigma = imageLoad(heitz_noise_blurred, p).zw;
+
+	// Carry the diagnostic in the resolved outputs so the noise map ends here.
+	imageStore(out_heitz_direct_diffuse, p, vec4(resolved_diffuse, debug_sigma.x));
+	imageStore(out_heitz_direct_specular, p, vec4(resolved_specular, debug_sigma.y));
 }

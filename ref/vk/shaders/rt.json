@@ -1,99 +1,190 @@
 {
+	"$variants": {
+		"heitz": {
+			"aliases": {
+				"direct_diffuse": "heitz_direct_diffuse",
+				"direct_specular": "heitz_direct_specular"
+			}
+		},
+		"projected": {
+			"aliases": {
+				"direct_diffuse": "temporal_projected_diffuse",
+				"direct_specular": "temporal_projected_specular"
+			}
+		}
+	},
+	"$images": {
+		"persistent": ["lc_local_position", "lc_local_normal", "lc_sh2"],
+		"single_history": ["temporal_asvgf_reproj_depth"],
+		"extents": {
+			"lightcache": {
+				"fixed": [512, 512],
+				"images": [
+					"lc_local_position", "lc_local_normal", "lc_point_sh1", "lc_point_sh2",
+					"lc_direct_sh1", "lc_direct_sh2", "lc_bounce_ids", "lc_bounce_normals0",
+					"lc_bounce_colors0", "lc_bounce_blending", "lc_bounce_a_sh1", "lc_bounce_a_sh2",
+					"lc_bounce_b_sh1", "lc_bounce_b_sh2", "lc_bounce_history_sh1", "lc_bounce_history_sh2",
+					"lc_bounce_history_stamp", "lc_sh1", "lc_sh2"
+				]
+			},
+			"half": {
+				"divisor": [2, 2],
+				"images": ["indirect_diffuse", "first_bounce_direction", "firefly_filtered_diffuse",
+				           "temporal_lc_bounce_path", "temporal_lc_bounce_reservoir"]
+			},
+			"projected_blocks": {
+				"divisor": [3, 3],
+				"images": ["projected_donor", "projected_confidence"]
+			},
+			"projected_gradient": {
+				"divisor": [3, 3], "tiles": [2, 1],
+				"images": ["projected_gradient_a", "projected_gradient_b"]
+			},
+			"projected_relit": {
+				"divisor": [3, 3], "tiles": [2, 2],
+				"images": ["projected_relit"]
+			},
+			"bloom_atlas": {
+				"divisor": [2, 1],
+				"images": ["bloom_b"]
+			}
+		}
+	},
 	"lc_gbuffer_clear": {
+		"dispatch": "lightcache",
 		"comp": "lc_gbuffer_clear"
 	},
 	"lc_gbuffer_raster": {
+		"dispatch": "lightcache",
 		"comp": "lc_gbuffer_raster"
 	},
 	"lc_update_point": {
+		"dispatch": "lightcache",
 		"comp": "lc_update_point"
 	},
 	"lc_update_polygon": {
+		"dispatch": "lightcache",
 		"comp": "lc_update_polygon"
 	},
 	"lc_bounce_cache_trace": {
+		"dispatch": "lightcache",
 		"comp": "lc_bounce_cache_trace"
 	},
 	"lc_bounce_cache_transfer1": {
+		"dispatch": "lightcache",
 		"comp": "lc_bounce_cache_transfer1"
 	},
 	"lc_bounce_cache_transfer2": {
+		"dispatch": "lightcache",
 		"comp": "lc_bounce_cache_transfer2"
 	},
 	"lc_bounce_cache_transfer3": {
+		"dispatch": "lightcache",
 		"comp": "lc_bounce_cache_transfer3"
 	},
 	"lc_bounce_cache_transfer4": {
+		"dispatch": "lightcache",
 		"comp": "lc_bounce_cache_transfer4"
 	},
 	"lc_bounce_cache_finalize": {
+		"dispatch": "lightcache",
 		"comp": "lc_bounce_cache_finalize"
 	},
 	"primary_ray": {
 		"comp": "ray_primary"
 	},
 	"light_direct_poly": {
+		"bypass": "projected",
 		"comp": "ray_light_direct_poly"
 	},
 	"light_direct_point": {
+		"bypass": "projected",
 		"comp": "ray_light_direct_point"
 	},
 	"heitz_shadow_prepare": {
+		"bypass": "projected",
 		"comp": "heitz_shadow_prepare"
 	},
 	"heitz_shadow_noise": {
+		"bypass": "projected",
 		"comp": "heitz_shadow_noise"
 	},
 	"heitz_shadow_noise_blur": {
+		"bypass": "projected",
 		"comp": "heitz_shadow_noise_blur"
 	},
 	"heitz_shadow_horizontal": {
+		"bypass": "projected",
 		"comp": "heitz_shadow_horizontal"
 	},
 	"heitz_shadow_vertical": {
+		"bypass": "projected",
 		"comp": "heitz_shadow_vertical"
 	},
 	"projected_direct_polygon": {
+		"bypass": "heitz",
 		"comp": "projected_direct_polygon"
 	},
 	"projected_direct_point": {
+		"bypass": "heitz",
 		"comp": "projected_direct_point"
 	},
 	"projected_direct_donor": {
+		"bypass": "heitz",
+		"dispatch": "projected_blocks",
 		"comp": "projected_direct_donor"
 	},
 	"projected_relight_polygon": {
+		"bypass": "heitz",
+		"dispatch": "projected_blocks",
 		"comp": "projected_relight_polygon"
 	},
 	"projected_relight_point": {
+		"bypass": "heitz",
+		"dispatch": "projected_blocks",
 		"comp": "projected_relight_point"
 	},
 	"projected_direct_gradient": {
+		"bypass": "heitz",
+		"dispatch": "projected_blocks",
 		"comp": "projected_direct_gradient"
 	},
 	"projected_direct_atrous1": {
+		"bypass": "heitz",
+		"dispatch": "projected_blocks",
 		"comp": "projected_direct_atrous1"
 	},
 	"projected_direct_atrous2": {
+		"bypass": "heitz",
+		"dispatch": "projected_blocks",
 		"comp": "projected_direct_atrous2"
 	},
 	"projected_direct_atrous4": {
+		"bypass": "heitz",
+		"dispatch": "projected_blocks",
 		"comp": "projected_direct_atrous4"
 	},
 	"projected_direct_atrous8": {
+		"bypass": "heitz",
+		"dispatch": "projected_blocks",
 		"comp": "projected_direct_atrous8"
 	},
 	"projected_direct_atrous16": {
+		"bypass": "heitz",
+		"dispatch": "projected_blocks",
 		"comp": "projected_direct_atrous16"
 	},
 	"projected_direct_confidence": {
+		"bypass": "heitz",
+		"dispatch": "projected_blocks",
 		"comp": "projected_direct_confidence"
 	},
 	"projected_direct_temporal": {
+		"bypass": "heitz",
 		"comp": "projected_direct_temporal"
 	},
-	"direct_resolve": {
-		"comp": "direct_resolve"
+	"mix_direct": {
+		"comp": "mix_direct"
 	},
 	"lc_path_reproject": {
 		"comp": "lc_path_reproject"
@@ -102,19 +193,12 @@
 		"comp": "lc_path_shuffle"
 	},
 	"lc_bounce": {
+		"dispatch": "half",
 		"comp": "lc_bounce"
 	},
-	"lc_reflection": {
-		"comp": "lc_reflection"
-	},
 	"bounce_firefly": {
+		"dispatch": "half",
 		"comp": "bounce_firefly"
-	},
-	"reflection_firefly": {
-		"comp": "reflection_firefly"
-	},
-	"reflection_spatial_reuse": {
-		"comp": "reflection_spatial_reuse"
 	},
 	"indiff_sh_init": {
 		"comp": "diffuse_gi_sh_denoise_init"
@@ -131,40 +215,64 @@
 	"indiff_sh_save": {
 		"comp": "diffuse_gi_sh_denoise_save"
 	},
+	"mix_diffuse_gi": {
+		"comp": "mix_diffuse_gi"
+	},
+	"lc_reflection": {
+		"comp": "lc_reflection"
+	},
+	"reflection_firefly": {
+		"comp": "reflection_firefly"
+	},
+	"reflection_spatial_reuse": {
+		"comp": "reflection_spatial_reuse"
+	},
 	"reflection_temporal": {
 		"comp": "reflection_temporal"
+	},
+	"mix_reflection": {
+		"comp": "mix_reflection"
 	},
 	"indirect_temporal_metadata": {
 		"comp": "indirect_temporal_metadata"
 	},
-	"denoiser": {
-		"comp": "denoiser"
+	"postprocess": {
+		"comp": "postprocess"
 	},
 	"bloom_down0": {
+		"dispatch": "bloom_atlas",
 		"comp": "bloom_down0"
 	},
 	"bloom_down1": {
+		"dispatch": "bloom_atlas",
 		"comp": "bloom_down1"
 	},
 	"bloom_down2": {
+		"dispatch": "bloom_atlas",
 		"comp": "bloom_down2"
 	},
 	"bloom_down3": {
+		"dispatch": "bloom_atlas",
 		"comp": "bloom_down3"
 	},
 	"bloom_down4": {
+		"dispatch": "bloom_atlas",
 		"comp": "bloom_down4"
 	},
 	"bloom_up3": {
+		"dispatch": "bloom_atlas",
 		"comp": "bloom_up3"
 	},
 	"bloom_up2": {
+		"dispatch": "bloom_atlas",
 		"comp": "bloom_up2"
 	},
 	"bloom_up1": {
+		"dispatch": "bloom_atlas",
 		"comp": "bloom_up1"
 	},
 	"bloom_up0": {
+		"dispatch": "bloom_atlas",
 		"comp": "bloom_up0"
 	},
 	"bloom_composite": {
