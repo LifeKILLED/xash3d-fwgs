@@ -97,6 +97,7 @@ typedef struct
 	sortedmesh_t	meshes[MAXSTUDIOMESHES];	// sorted meshes
 	vec3_t		verts[MAXSTUDIOVERTS];
 	vec3_t		norms[MAXSTUDIOVERTS];
+	vec3_t		modelnorms[MAXSTUDIOVERTS];	// transformed normals indexed by model normal
 	vec3_t tangents[MAXSTUDIOVERTS];
 
 	// lighting state
@@ -1755,24 +1756,25 @@ static void buildSubmodelMeshGeometry( build_submodel_mesh_t args ) {
 		for(int j = 0; j < vertices ; ++j, ++dst_vtx, args.ptricmds += 4 )
 		{
 			const int vi = args.ptricmds[0];
+			const int ni = args.ptricmds[1];
 			*dst_vtx = (vk_vertex_t){0};
 
 			VectorCopy(g_studio.verts[vi], dst_vtx->pos);
 			VectorCopy(args.prev_verts[vi], dst_vtx->prev_pos);
 
-			VectorCopy(g_studio.norms[vi], dst_vtx->normal);
+			VectorCopy(g_studio.modelnorms[ni], dst_vtx->normal);
 
 			{
-				const float normal_len2 = DotProduct(g_studio.norms[vi], g_studio.norms[vi]);
+				const float normal_len2 = DotProduct(g_studio.modelnorms[ni], g_studio.modelnorms[ni]);
 				if (normal_len2 < .9f) {
 					ERROR_THROTTLED(10,
-						"model=%s bodypart=%d vert=%d+%d=%d vi=%d normal=(%f,%f,%f) INVALID len2=%f",
+						"model=%s bodypart=%d vert=%d+%d=%d vi=%d ni=%d normal=(%f,%f,%f) INVALID len2=%f",
 						g_studio_current.entmodel->studio_header->name,
 						g_studio_current.bodypart_index,
-						j, vertex_offset, j + vertex_offset, vi,
-						g_studio.norms[vi][0],
-						g_studio.norms[vi][1],
-						g_studio.norms[vi][2],
+						j, vertex_offset, j + vertex_offset, vi, ni,
+						g_studio.modelnorms[ni][0],
+						g_studio.modelnorms[ni][1],
+						g_studio.modelnorms[ni][2],
 						normal_len2
 					);
 				}
@@ -1997,7 +1999,8 @@ static void buildStudioSubmodelGeometry(build_submodel_geometry_t args) {
 
 			vec3_t v;
 			Matrix3x4_VectorRotate( skinMat, pstudionorms[i], v);
-			Matrix3x4_VectorRotate( rotationmatrix_inv, v, g_studio.norms[i] );
+			Matrix3x4_VectorRotate( rotationmatrix_inv, v, g_studio.modelnorms[i] );
+			VectorNormalize( g_studio.modelnorms[i] );
 		}
 	}
 	else
@@ -2008,6 +2011,14 @@ static void buildStudioSubmodelGeometry(build_submodel_geometry_t args) {
 			Matrix3x4_VectorTransform( g_studio.bonestransform[pvertbone[i]], pstudioverts[i], v);
 			Matrix3x4_VectorTransform( rotationmatrix_inv, v, g_studio.verts[i] );
 			R_LightStrength( pvertbone[i], pstudioverts[i], g_studio.lightpos[i] );
+		}
+
+		for( int i = 0; i < m_pSubModel->numnorms; i++ )
+		{
+			vec3_t v;
+			Matrix3x4_VectorRotate( g_studio.bonestransform[pnormbone[i]], pstudionorms[i], v );
+			Matrix3x4_VectorRotate( rotationmatrix_inv, v, g_studio.modelnorms[i] );
+			VectorNormalize( g_studio.modelnorms[i] );
 		}
 	}
 
