@@ -17,7 +17,11 @@ void main() {
         return;
 
     const vec3 normal = normalDecode(imageLoad(normals_gs, pix).xy);
-    vec3 diffuse = imageLoad(indirect_diffuse_denoised_by_sh, pix).rgb + waterCausticIrradiance(pix, normal);
+    const float ao = lightingAO(pix);
+    const vec3 indirect_diffuse = imageLoad(indirect_diffuse_denoised_by_sh, pix).rgb;
+    const vec3 caustics = waterCausticIrradiance(pix, normal);
+
+    vec3 diffuse = indirect_diffuse * ao + caustics;
     if (!lightingLobeDebugView(mode) && mode != DEBUG_DISPLAY_LIGHTING)
         diffuse = mixFinalColor(lightingBaseColor(pix), diffuse, vec3(0.0), lightingMetalness(pix));
 

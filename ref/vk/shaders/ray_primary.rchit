@@ -33,6 +33,8 @@ vec4 sampleTexture(uint tex_index, vec2 uv, vec4 uv_lods) {
 	return textureGrad(textures[nonuniformEXT(tex_index)], uv, uv_lods.xy, uv_lods.zw);
 }
 
+#include "relief_mapping.glsl"
+
 void main() {
 	Geometry geom = readHitGeometry(bary, ubo.ubo.ray_cone_width);
 
@@ -40,6 +42,22 @@ void main() {
 	payload.prev_pos_t = vec4(geom.prev_pos, 0.);
 
 	const Kusok kusok = getKusok(geom.kusok_index);
+
+	if (kusok.material.tex_base_color != TEX_BASE_SKYBOX) {
+		geom.uv = reliefMappingUV(kusok.material, geom);
+	}
+
+	float ao = 1.0;
+
+	if (kusok.material.tex_ao > 0u) {
+		const float texture_ao = sampleTexture(
+			kusok.material.tex_ao, geom.uv, geom.uv_lods).r;
+
+		ao = mix(1.0, texture_ao, kusok.material.ao_strength);
+	}
+
+	payload.material_rmxx.b = ao;
+	payload.material_rmxx.a = 0.0;
 
 	if (kusok.material.tex_base_color == TEX_BASE_SKYBOX) {
 		payload.emissive.rgb = sampleSkybox(gl_WorldRayDirectionEXT);

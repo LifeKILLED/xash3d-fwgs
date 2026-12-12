@@ -111,7 +111,12 @@ struct Material {
 	float wave_scale;
 	float wave_strength;
 	uint surface_flags;
-	PAD(1)
+	uint tex_ao;
+
+	float ao_strength;
+	uint tex_height;
+	float height_scale;
+	float height_center;
 
 	vec4 base_color;
 	vec4 liquid_fog; // Texture fog RGB and exponential density; zero for non-liquids.

@@ -1,3 +1,53 @@
+## Material AO and relief mapping
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `ao_map` | Linear texture, R channel: 0 occluded, 1 open | No map (AO 1) |
+| `ao_strength` | AO strength, 0..1 | 1 |
+| `height_map` | Linear texture, R channel: 0 lowest, 1 highest | No map |
+| `height_scale` | Full virtual height range in world units, 0..65504; 0 disables relief mapping | 0 (disabled) |
+| `height_center` | Height value at the geometric surface, 0..1 | 0.5 |
+
+For example, extend an existing material using paths relative to its `.mat` file:
+
+```
+{
+    "for" "BRICK1"
+    "inherit" "$current"
+    "ao_map" "brick_ao.png"
+    "ao_strength" "1"
+    "height_map" "brick_height.png"
+    "height_scale" "2"
+    "height_center" "0.5"
+}
+```
+
+Both maps and scalar settings participate in material inheritance and reload.
+AO is `mix(1, texture.r, ao_strength)` and is stored in `material_rmxx.b`;
+R/G remain roughness/metalness and W remains reserved. The material debug view
+shows these three channels. AO attenuates opaque diffuse GI and indirect
+reflections after filtering. Reflection occlusion currently uses the same scalar
+AO, without bent normals or a directional specular-occlusion model. Direct
+diffuse/specular, emission and water caustics are not multiplied by AO.
+Decals blend their AO with coverage; a decal without an AO map contributes AO 1.
+Translucent reflections and their uncached diffuse fallback also use AO. Their
+combined direct/indirect diffuse light cache is left unchanged to preserve direct
+lighting. AO does not alter diffuse transfers inside the light cache.
+
+Relief mapping runs after a committed camera-path hit, before material texture
+sampling, with up to 12 linear steps followed by 4 binary boundary refinements.
+It also runs on camera-path hits behind transparency, but not on reflection or
+light-cache rays. All surface maps, including AO and normal maps, use the resulting
+UV and the original ray-cone texture gradients. Decals keep their own projection.
+Virtual height is `(height - height_center) * height_scale`; positive height
+extends toward the incident side of the geometric plane. Triangle derivatives
+preserve UV scale and mirrored/skewed mapping. Degenerate UVs skip relief;
+grazing-angle excursions are bounded to one UV tile across the layer.
+The sampled height is not stored in the G-buffer. Hit position, previous position,
+depth, silhouette, shadow rays and alpha-test intersection decisions remain
+geometric; there is no ray recheck or height-map self-shadowing.
+Set `height_scale 0` to disable relief while retaining the maps and material AO.
+
 ## Transparency and procedural waves
 
 Materials preserve the game's alpha blending by default. `refraction_ior`

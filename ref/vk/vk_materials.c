@@ -20,10 +20,15 @@ static r_vk_material_t k_default_material = {
 	.tex_metalness = 0,
 	.tex_roughness = 0,
 	.tex_normalmap = 0, // 0 means no normal map, checked in shaders
+	.tex_ao = 0, // 0 means fully unoccluded, checked in shaders
+	.tex_height = 0,
 
 	.metalness = 0.f,
 	.roughness = 1.f,
 	.normal_scale = 1.f,
+	.ao_strength = 1.f,
+	.height_scale = 0.f,
+	.height_center = 0.5f,
 	.refraction_ior = 0.f,
 	.wave_scale = 1.f,
 	.wave_strength = 0.f,
@@ -118,12 +123,13 @@ static void printMaterial(int index) {
 	const char* const name = g_materials.table[index].name;
 	const r_vk_material_t* const mat = &g_materials.table[index].material;
 
-	DEBUG("material[%d] \"%s\" (tbc=%d, tr=%d, tm=%d, tn=%d bc=(%.03f,%.03f,%.03f,%.03f) r=%.03f m=%.03f ns=%.03f refraction_ior=%.03f waves=(%.03f,%.03f)",
+	DEBUG("material[%d] \"%s\" (tbc=%d, tr=%d, tm=%d, tn=%d bc=(%.03f,%.03f,%.03f,%.03f) r=%.03f m=%.03f ns=%.03f refraction_ior=%.03f waves=(%.03f,%.03f) ao=(%d,%.03f) height=(%d,%.03f,%.03f)",
 		index, name,
 		mat->tex_base_color, mat->tex_roughness, mat->tex_metalness, mat->tex_normalmap,
 		mat->base_color[0], mat->base_color[1], mat->base_color[2], mat->base_color[3],
 		mat->roughness, mat->metalness, mat->normal_scale,
-		mat->refraction_ior, mat->wave_scale, mat->wave_strength
+		mat->refraction_ior, mat->wave_scale, mat->wave_strength,
+		mat->tex_ao, mat->ao_strength, mat->tex_height, mat->height_scale, mat->height_center
 		);
 }
 
@@ -136,6 +142,10 @@ static void acquireTexturesForMaterial( int index ) {
 	R_TextureAcquire(mat->tex_roughness);
 	if (mat->tex_normalmap > 0)
 		R_TextureAcquire(mat->tex_normalmap);
+	if (mat->tex_ao > 0)
+		R_TextureAcquire(mat->tex_ao);
+	if (mat->tex_height > 0)
+		R_TextureAcquire(mat->tex_height);
 }
 
 static void releaseTexturesForMaterialPtr( const r_vk_material_t *mat ) {
@@ -145,6 +155,10 @@ static void releaseTexturesForMaterialPtr( const r_vk_material_t *mat ) {
 	R_TextureRelease(mat->tex_roughness);
 	if (mat->tex_normalmap > 0)
 		R_TextureRelease(mat->tex_normalmap);
+	if (mat->tex_ao > 0)
+		R_TextureRelease(mat->tex_ao);
+	if (mat->tex_height > 0)
+		R_TextureRelease(mat->tex_height);
 }
 
 static void releaseTexturesForMaterial( int index ) {
@@ -169,6 +183,8 @@ static int addMaterial(const char *name, const r_vk_material_t* mat) {
 	ASSERT(mat->tex_metalness >= 0);
 	ASSERT(mat->tex_roughness >= 0);
 	ASSERT(mat->tex_normalmap >= 0);
+	ASSERT(mat->tex_ao >= 0);
+	ASSERT(mat->tex_height >= 0);
 
 	return g_materials.count++;
 }
@@ -204,7 +220,7 @@ static void loadMaterialsFromFile( const char *filename, int depth ) {
 	qboolean metalness_set = false;
 
 	string name;
-	string basecolor_map, normal_map, metal_map, roughness_map;
+	string basecolor_map, normal_map, metal_map, roughness_map, ao_map, height_map;
 	//uint32_t fields;
 
 	int rendermode = 0;
@@ -238,7 +254,8 @@ static void loadMaterialsFromFile( const char *filename, int depth ) {
 			force_reload = false;
 			create = false;
 			metalness_set = false;
-			name[0] = basecolor_map[0] = normal_map[0] = metal_map[0] = roughness_map[0] = '\0';
+			name[0] = basecolor_map[0] = normal_map[0] = metal_map[0] = roughness_map[0] = ao_map[0] = '\0';
+			height_map[0] = '\0';
 			rendermode = 0;
 			//fields = 0;
 			continue;
@@ -285,6 +302,8 @@ static void loadMaterialsFromFile( const char *filename, int depth ) {
 			LOAD_TEXTURE_FOR(normal_map, tex_normalmap, kColorspaceLinear);
 			LOAD_TEXTURE_FOR(metal_map, tex_metalness, kColorspaceLinear);
 			LOAD_TEXTURE_FOR(roughness_map, tex_roughness, kColorspaceLinear);
+			LOAD_TEXTURE_FOR(ao_map, tex_ao, kColorspaceLinear);
+			LOAD_TEXTURE_FOR(height_map, tex_height, kColorspaceLinear);
 
 			if (!metalness_set && current_material.tex_metalness != tglob.whiteTexture) {
 				// If metalness factor wasn't set explicitly, but texture was specified, set it to match the texture value.
@@ -393,6 +412,10 @@ static void loadMaterialsFromFile( const char *filename, int depth ) {
 			} else if (Q_stricmp(key, "roughness_map") == 0) {
 				Q_strncpy(roughness_map, value, sizeof(roughness_map));
 				//fields |= kMatField_roughness_map;
+			} else if (Q_stricmp(key, "ao_map") == 0) {
+				Q_strncpy(ao_map, value, sizeof(ao_map));
+			} else if (Q_stricmp(key, "height_map") == 0) {
+				Q_strncpy(height_map, value, sizeof(height_map));
 			} else if (Q_stricmp(key, "inherit") == 0 || Q_stricmp(key, "use") == 0) {
 				// Explicitly extend the already loaded material for this texture and render mode.
 				if (Q_stricmp(value, "$current") == 0) {
@@ -423,6 +446,24 @@ static void loadMaterialsFromFile( const char *filename, int depth ) {
 			} else if (Q_stricmp(key, "normal_scale") == 0) {
 				sscanf(value, "%f", &current_material.normal_scale);
 				//fields |= kMatField_normal_scale;
+			} else if (Q_stricmp(key, "ao_strength") == 0) {
+				float strength;
+				if (sscanf(value, "%f", &strength) == 1 && strength >= 0.f && strength <= 1.f)
+					current_material.ao_strength = strength;
+				else
+					ERR("Invalid ao_strength '%s' in material '%s' (expected 0..1)", value, name);
+			} else if (Q_stricmp(key, "height_scale") == 0) {
+				float scale;
+				if (sscanf(value, "%f", &scale) == 1 && scale >= 0.f && scale <= 65504.f)
+					current_material.height_scale = scale;
+				else
+					ERR("Invalid height_scale '%s' in material '%s' (expected 0..65504 world units)", value, name);
+			} else if (Q_stricmp(key, "height_center") == 0) {
+				float center;
+				if (sscanf(value, "%f", &center) == 1 && center >= 0.f && center <= 1.f)
+					current_material.height_center = center;
+				else
+					ERR("Invalid height_center '%s' in material '%s' (expected 0..1)", value, name);
 			} else if (Q_stricmp(key, "refraction_ior") == 0) {
 				float ior;
 				if (sscanf(value, "%f", &ior) == 1 && (ior == 0.f || (ior >= 1.f && ior <= 11.f)))

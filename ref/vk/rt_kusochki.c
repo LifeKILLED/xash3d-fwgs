@@ -82,6 +82,11 @@ static void applyMaterialToKusok(vk_kusok_data_t* kusok, const vk_render_geometr
 	ASSERT(mat->tex_normalmap >= 0);
 	ASSERT(mat->tex_normalmap < MAX_TEXTURES);
 
+	ASSERT(mat->tex_ao >= 0);
+	ASSERT(mat->tex_ao < MAX_TEXTURES);
+	ASSERT(mat->tex_height >= 0);
+	ASSERT(mat->tex_height < MAX_TEXTURES);
+
 	// TODO split kusochki into static geometry data and potentially dynamic material data
 	// This data is static, should never change
 	kusok->vertex_offset = geom->vertex_offset;
@@ -93,10 +98,15 @@ static void applyMaterialToKusok(vk_kusok_data_t* kusok, const vk_render_geometr
 		.tex_roughness = mat->tex_roughness,
 		.tex_metalness = mat->tex_metalness,
 		.tex_normalmap = mat->tex_normalmap,
+		.tex_ao = mat->tex_ao,
+		.tex_height = mat->tex_height,
 
 		.roughness = mat->roughness,
 		.metalness = mat->metalness,
 		.normal_scale = mat->normal_scale,
+		.ao_strength = mat->ao_strength,
+		.height_scale = mat->height_scale,
+		.height_center = mat->height_center,
 		.refraction_ior = mat->refraction_ior,
 		.wave_scale = mat->wave_scale,
 		.wave_strength = mat->wave_strength,

@@ -16,7 +16,7 @@ vec4 directColor(ivec2 pix, uint mode) {
         case DEBUG_DISPLAY_EMISSIVE:
             return vec4(LINEARtoSRGB(imageLoad(emissive, pix).rgb), 0.0);
         case DEBUG_DISPLAY_MATERIAL:
-            return vec4(imageLoad(material_rmxx, pix).rg, 0.0, 0.0);
+            return vec4(imageLoad(material_rmxx, pix).rgb, 0.0);
         case DEBUG_DISPLAY_NSHADE:
             return vec4(0.5 + normalDecode(imageLoad(normals_gs, pix).zw) * 0.5, 0.0);
         case DEBUG_DISPLAY_NGEOM:

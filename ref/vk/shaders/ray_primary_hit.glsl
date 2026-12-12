@@ -22,6 +22,8 @@ vec4 sampleTexture(uint tex_index, vec2 uv, vec4 uv_lods) {
 #endif
 }
 
+#include "relief_mapping.glsl"
+
 struct OpticalInterface {
 	vec3 geometry_normal;
 	vec3 shading_normal;
@@ -59,7 +61,8 @@ OpticalInterface resolveInterface(vec3 direction, vec3 G, vec3 N, float ior) {
 	return surface;
 }
 
-void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload, float previous_distance, out OpticalInterface surface) {
+void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload,
+	float previous_distance, out OpticalInterface surface, bool apply_relief) {
 	const float hitT = rayQueryGetIntersectionTEXT(rq, true);  //gl_HitTEXT;
 	const float cone_width = ubo.ubo.ray_cone_width * (1.0 + previous_distance / max(hitT, 0.001));
 	Geometry geom = readHitGeometry(rq, cone_width, rayQueryGetIntersectionBarycentricsEXT(rq, true));
@@ -76,6 +79,10 @@ void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload, float previo
 		payload.emissive.rgb = sampleSkybox(rayDirection);
 		return;
 	} else {
+		if (apply_relief) {
+			geom.uv = reliefMappingUV(rq, material, geom);
+		}
+
 		payload.base_color_a = sampleTexture(material.tex_base_color, geom.uv, geom.uv_lods);
 		payload.material_rmxx.r = sampleTexture(material.tex_roughness, geom.uv, geom.uv_lods).r * material.roughness;
 		payload.material_rmxx.g = sampleTexture(material.tex_metalness, geom.uv, geom.uv_lods).r * material.metalness;
@@ -183,13 +190,24 @@ void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload, float previo
 	} else {
 		payload.base_color_a.a = 1.0;
 	}
-	payload.material_rmxx.ba = vec2(0.0);
+	// Store material AO independently from roughness and metalness.
+	float ao = 1.0;
+
+	if (material.tex_ao > 0u) {
+		const float texture_ao = sampleTexture(material.tex_ao, geom.uv, geom.uv_lods).r;
+
+		ao = mix(1.0, texture_ao, material.ao_strength);
+	}
+
+	payload.material_rmxx.b = ao;
+	payload.material_rmxx.a = 0.0;
 
 	if ((ubo.ubo.debug_flags & DEBUG_FLAG_WHITE_FURNACE) != 0) {
 		// White furnace mode: everything is diffuse and white
 		payload.base_color_a.rgb = vec3(1.);
 		payload.emissive.rgb = vec3(0.);
 		payload.material_rmxx.rg = vec2(1., 0.);
+		payload.material_rmxx.b = 1.0;
 	}
 
 	if (ubo.ubo.debug_display_only == DEBUG_DISPLAY_DISABLED) {
@@ -202,6 +220,11 @@ void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload, float previo
 		const uint hash = xxhash32(geom.kusok_index + primitive_index * 2246822519U);
 		payload.emissive.rgb = vec3(0xff & (hash>>16), 0xff & (hash>>8), 0xff & hash) / 255.;
 	}
+}
+
+void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload,
+	float previous_distance, out OpticalInterface surface) {
+	primaryRayHit(rq, payload, previous_distance, surface, false);
 }
 
 void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload, float previous_distance) {

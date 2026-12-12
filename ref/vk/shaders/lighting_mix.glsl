@@ -17,3 +17,12 @@ vec3 lightingBaseColor(ivec2 pix) {
 float lightingMetalness(ivec2 pix) {
     return imageLoad(material_rmxx, pix).g;
 }
+
+float lightingAO(ivec2 pix) {
+	// Keep material occlusion out of the white-furnace BRDF validation.
+	if ((ubo.ubo.debug_flags & DEBUG_FLAG_WHITE_FURNACE) != 0u) {
+		return 1.0;
+	}
+
+	return imageLoad(material_rmxx, pix).b;
+}

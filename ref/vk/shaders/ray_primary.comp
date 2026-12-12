@@ -146,6 +146,20 @@ vec3 shadeTranslucent(rayQueryEXT rq, RayPayloadPrimary hit, OpticalInterface su
 		if (dielectric) reflectance += vec3(decal_revealage * surface.reflectance);
 		reflected *= reflectance;
 	}
+
+	// The diffuse cache combines direct and indirect light, so do not blanket-occlude it.
+	float ao = hit.material_rmxx.b;
+
+	if ((ubo.ubo.debug_flags & DEBUG_FLAG_WHITE_FURNACE) != 0u) {
+		ao = 1.0;
+	}
+
+	if (!has_lightmap) {
+		irradiance *= ao;
+	}
+
+	reflected *= ao;
+
 	return diffuse_weight * irradiance * base_color + opacity * hit.emissive.rgb + reflected;
 }
 
@@ -174,7 +188,7 @@ vec4 tracePrimaryPath(Ray ray, out RayPayloadPrimary background, out float first
 		if (first) first_hit = hit_t;
 		RayPayloadPrimary hit = EMPTY_HIT;
 		OpticalInterface surface;
-		primaryRayHit(rq, hit, path_length, surface);
+		primaryRayHit(rq, hit, path_length, surface, true);
 		const bool sky = hit.hit_t.w < 0.0;
 		const float segment_length = hit_t + segment_offset;
 		const float fog_distance = first

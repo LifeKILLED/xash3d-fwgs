@@ -22,6 +22,7 @@ float traceDecals(inout RayPayloadPrimary payload) {
 		uint id; // sorting by id for stable drawing order
 		vec4 base_color_a;
 		vec2 roughness_metalness; // TODO: decal normal maps
+		float ao;
 	};
 
 	// VGPR usage :FeelsBadMan:
@@ -52,9 +53,21 @@ float traceDecals(inout RayPayloadPrimary payload) {
 		float alpha = mm_color.a * texture_color.a * geom.vertex_color_srgb.a;
 		vec3 color = mm_color.rgb * texture_color.rgb * SRGBtoLINEAR(geom.vertex_color_srgb.rgb);
 
+		float ao = 1.0;
+
+		if (kusok.material.tex_ao > 0u) {
+			const uint ao_texture = kusok.material.tex_ao;
+			const float texture_ao = textureLod(
+				textures[nonuniformEXT(ao_texture)], geom.uv, 0.0).r;
+
+			ao = mix(1.0, texture_ao, kusok.material.ao_strength);
+		}
+
 		// Collect in random order
 		entries[entries_count].id = geom.kusok_index;
 		entries[entries_count].base_color_a = vec4(color, alpha);
+		entries[entries_count].ao = ao;
+
 		entries[entries_count].roughness_metalness = vec2(
 			textureLod(textures[nonuniformEXT(kusok.material.tex_roughness)], geom.uv, 0.0).r * kusok.material.roughness,
 			textureLod(textures[nonuniformEXT(kusok.material.tex_metalness)], geom.uv, 0.0).r * kusok.material.metalness);
@@ -91,6 +104,8 @@ float traceDecals(inout RayPayloadPrimary payload) {
 			payload.base_color_a.rgb = mix(payload.base_color_a.rgb, entries[i].base_color_a.rgb, a);
 			payload.base_color_a.a = coveredAlpha(payload.base_color_a.a, a);
 			payload.material_rmxx.rg = mix(payload.material_rmxx.rg, entries[i].roughness_metalness, a);
+			payload.material_rmxx.b = mix(payload.material_rmxx.b, entries[i].ao, a);
+
 			// Transient decal geometry uses emissive as legacy draw color, not a light source.
 			payload.emissive.rgb *= 1.0 - a;
 			revealage *= 1.0 - a;
