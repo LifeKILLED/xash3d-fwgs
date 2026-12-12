@@ -1780,6 +1780,7 @@ static void buildSubmodelMeshGeometry( build_submodel_mesh_t args ) {
 
 
 			VectorCopy(g_studio.tangents[vi], dst_vtx->tangent);
+			dst_vtx->tangent[3] = 1.f;
 			dst_vtx->lm_tc[0] = dst_vtx->lm_tc[1] = 0.f;
 
 			if (FBitSet( args.face_flags, STUDIO_NF_CHROME ))

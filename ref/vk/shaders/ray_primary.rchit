@@ -69,10 +69,10 @@ void main() {
 		payload.material_rmxx.g = sampleTexture(kusok.material.tex_metalness, geom.uv, geom.uv_lods).r * kusok.material.metalness;
 
 		const uint tex_normal = kusok.material.tex_normalmap;
-		vec3 T = geom.tangent;
+		vec3 T = geom.tangent.xyz;
 		if (tex_normal > 0 && dot(T,T) > .5) {
 			T = normalize(T - dot(T, geom.normal_shading) * geom.normal_shading);
-			const vec3 B = normalize(cross(geom.normal_shading, T));
+			const vec3 B = (geom.tangent.w < 0. ? -1. : 1.) * normalize(cross(geom.normal_shading, T));
 			const mat3 TBN = mat3(T, B, geom.normal_shading);
 			const vec3 tnorm = sampleTexture(tex_normal, geom.uv, geom.uv_lods).xyz * 2. - 1.; // TODO is this sampling correct for normal data?
 			geom.normal_shading = normalize(TBN * tnorm);

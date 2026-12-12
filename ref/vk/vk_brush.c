@@ -325,6 +325,7 @@ static void brushComputeWaterPolys( compute_water_polys_t args ) {
 			poly_vertices[i].tangent[0] = 0;
 			poly_vertices[i].tangent[1] = 0;
 			poly_vertices[i].tangent[2] = 0;
+			poly_vertices[i].tangent[3] = 1.f;
 
 			if (i > 1) {
 				vec3_t e0, e1, normal, tangent;
@@ -1677,13 +1678,12 @@ static qboolean fillBrushSurfaces(fill_geometries_args_t args) {
 					VectorCopy(svec, tangent);
 					VectorNormalize(tangent);
 
-					// "Inverted" texture mapping should not lead to inverted tangent/normal map
-					// Make sure that orientation is preserved.
+					// Keep T along +U. Mirrored UVs change the sign of B, not T.
+					// Normal-map +Y follows -V in the existing brush convention.
 					{
-						vec4_t stnorm;
+						vec3_t stnorm;
 						CrossProduct(tvec, svec, stnorm);
-						if (DotProduct(stnorm, surf_normal) < 0.)
-							VectorNegate(tangent, tangent);
+						vertex.tangent[3] = DotProduct(stnorm, surf_normal) < 0.f ? -1.f : 1.f;
 					}
 				}
 

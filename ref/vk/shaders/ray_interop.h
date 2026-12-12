@@ -53,7 +53,7 @@ struct Vertex {
 	vec3 pos;
 	vec3 prev_pos;
 	vec3 normal;
-	vec3 tangent;
+	vec4 tangent; // xyz: tangent, w: bitangent handedness
 	vec2 gl_tc;
 	vec2 lm_tc;
 	uint color;

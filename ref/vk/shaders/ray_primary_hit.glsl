@@ -89,10 +89,10 @@ void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload,
 
 #if !defined(RAY_BOUNCE) || defined(LIGHTCACHE_SHADING_NORMAL)
 		const uint tex_normal = material.tex_normalmap;
-		vec3 T = geom.tangent;
+		vec3 T = geom.tangent.xyz;
 		if (tex_normal > 0 && dot(T,T) > .5) {
 			T = normalize(T - dot(T, geom.normal_shading) * geom.normal_shading);
-			const vec3 B = normalize(cross(geom.normal_shading, T));
+			const vec3 B = (geom.tangent.w < 0. ? -1. : 1.) * normalize(cross(geom.normal_shading, T));
 			const mat3 TBN = mat3(T, B, geom.normal_shading);
 
 // Get to KTX2 normal maps eventually
@@ -130,7 +130,7 @@ void primaryRayHit(rayQueryEXT rq, inout RayPayloadPrimary payload,
 			if (IS_INVALIDV(geom.normal_shading)) {
 				debugPrintfEXT("ray_primary_hit.glsl:%d geom.tangent=(%f,%f,%f) T=(%f,%f,%f) nscale=%f tnorm=(%f,%f,%f) INVALID nshade=(%f,%f,%f)",
 					__LINE__,
-					PRIVEC3(geom.tangent),
+					PRIVEC3(geom.tangent.xyz),
 					PRIVEC3(T),
 					material.normal_scale,
 					PRIVEC3(tnorm),

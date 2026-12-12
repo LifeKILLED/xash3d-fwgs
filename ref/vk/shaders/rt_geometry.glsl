@@ -52,7 +52,7 @@ struct Geometry {
 
 	vec3 normal_geometry;
 	vec3 normal_shading;
-	vec3 tangent;
+	vec4 tangent;
 
 	int kusok_index;
 };
@@ -139,11 +139,12 @@ Geometry readHitGeometry(vec2 bary, float ray_cone_width) {
 	}
 #endif
 
-	geom.tangent = normalize(normalTransform * baryMix(
-		GET_VERTEX(vi1).tangent,
-		GET_VERTEX(vi2).tangent,
-		GET_VERTEX(vi3).tangent,
-		bary));
+	// Handedness is constant over a triangle; do not normalize it with xyz.
+	geom.tangent = vec4(normalize(normalTransform * baryMix(
+		GET_VERTEX(vi1).tangent.xyz,
+		GET_VERTEX(vi2).tangent.xyz,
+		GET_VERTEX(vi3).tangent.xyz,
+		bary)), GET_VERTEX(vi1).tangent.w);
 
 	if (IS_INVALIDV(geom.normal_geometry)) {
 		// This shouldn't happen -- such triangles are pre-filtere-out in vk_brush.c
