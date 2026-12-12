@@ -27,7 +27,7 @@
 				"images": [
 					"lc_local_position", "lc_local_normal", "lc_point_sh1", "lc_point_sh2",
 					"lc_direct_sh1", "lc_direct_sh2", "lc_bounce_ids", "lc_bounce_normals0",
-					"lc_bounce_colors0", "lc_bounce_blending", "lc_bounce_a_sh1", "lc_bounce_a_sh2",
+					"lc_bounce_colors0", "lc_bounce_blending", "lc_bounce_water_sun", "lc_bounce_a_sh1", "lc_bounce_a_sh2",
 					"lc_bounce_b_sh1", "lc_bounce_b_sh2", "lc_bounce_history_sh1", "lc_bounce_history_sh2",
 					"lc_bounce_history_stamp", "lc_sh1", "lc_sh2"
 				]

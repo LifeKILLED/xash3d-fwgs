@@ -56,7 +56,7 @@ void VK_LoadCvarsAfterInit( void )
 		rt_volumetric_light_samples = gEngine.Cvar_Get("rt_volumetric_light_samples", "1", FCVAR_GLCONFIG, "Visibility samples per volume sample, 1 to 4; 0 evaluates all lights");
 		rt_volumetric_history = gEngine.Cvar_Get("rt_volumetric_history", "0.85", FCVAR_GLCONFIG, "Volumetric temporal history weight, 0 to 0.95");
 		rt_volumetric_distance = gEngine.Cvar_Get("rt_volumetric_distance", "2048", FCVAR_GLCONFIG, "Maximum camera path length for volumetric scattering");
-		rt_water_volume_cone = gEngine.Cvar_Get("rt_water_volume_cone", "6", FCVAR_GLCONFIG, "Underwater surface-light cone half angle in degrees, 0 to 30");
+		rt_water_volume_cone = gEngine.Cvar_Get("rt_water_volume_cone", "6", FCVAR_GLCONFIG, "Underwater sunlight cone half angle in degrees, 0 to 30");
 		rt_auto_exposure_min = gEngine.Cvar_Get("rt_auto_exposure_min", "0.25", FCVAR_GLCONFIG, "Minimum auto-exposure multiplier (1/16777216 to 16777216)");
 		rt_auto_exposure_max = gEngine.Cvar_Get("rt_auto_exposure_max", "4.0", FCVAR_GLCONFIG, "Maximum auto-exposure multiplier (at least rt_auto_exposure_min, up to 16777216)");
 		rt_only_diffuse_gi = gEngine.Cvar_Get("rt_only_diffuse_gi", "", FCVAR_GLCONFIG, "Make global illumination only diffuse");

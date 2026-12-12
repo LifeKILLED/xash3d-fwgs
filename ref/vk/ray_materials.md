@@ -135,9 +135,8 @@ or nested liquid volumes are not resolved with a medium stack.
 scattering. The original brush texture's `fogParams` still supplies the colour
 and exponential extinction density. Its linear RGB colour, multiplied by 0.9,
 is the single-scattering albedo; the rest of the extinction is absorption.
-The visible upper liquid surface acts as an artificial light source, matching the
-fake caustics' assumption that space above water is lit. Geometry between a sample
-and that surface blocks it; the contribution fades with underwater distance.
+Sunlight reaches a liquid sample only when a ray reaches the water boundary and
+the outgoing sun ray reaches the sky. The contribution fades with underwater distance.
 Extinction is evaluated analytically at full resolution over actual ray lengths,
 including segments viewed through a refracting surface. Volumetric water is
 enabled by default (`rt_water_volumetric 1`); setting it to 0 restores legacy
@@ -216,7 +215,7 @@ by the remove command. Ten metres uses GoldSrc's conventional one-inch world uni
 All renderer light types are eligible: directional/environment, spherical point,
 spot, and emissive polygons, including moving sources and lightstyles. Local
 sources use the existing spatial/PVS light lists. Directional environment lights
-affect air fog; liquid uses the artificial illuminated surface instead. Polygon radiance uses the uploaded centre, area,
+affect both air and liquid fog. Polygon radiance uses the uploaded centre, area,
 emitting-plane cosine and inverse squared distance, capped at a hemisphere's solid
 angle close to an emitter. Point/spot radiance uses the existing source solid angle
 and spot attenuation. This is direct lighting only, without volumetric GI.
@@ -227,11 +226,10 @@ phase-weighted radiance and compensated by its probability. No light category is
 excluded. `rt_volumetric_light_samples 0` instead traces every eligible source,
 which is a useful reference but can be much more expensive.
 
-Below water, the artificial surface light is sampled in an upward cone. A sample
-must reach a liquid boundary without hitting an occluder; geometry and lighting
-above that boundary are deliberately not evaluated. Its energy decays over the
-underwater path. The cone sequence is anchored in world space and varies over time
-for accumulation. Local underwater lights
+Below water, sunlight is sampled through a cone around its mean refracted direction.
+A sample must reach a liquid boundary without hitting an occluder, then see the sky
+in the sun direction. Its energy decays over the underwater path. The cone sequence
+is anchored in world space and varies over time for accumulation. Local underwater lights
 also include shadow visibility and underwater extinction. The model assumes a
 horizontal mean water interface and a single liquid interval on a light path;
 arbitrary nested media and exact wave caustics are outside this pass.
@@ -243,7 +241,7 @@ arbitrary nested media and exact wave caustics are outside this pass.
 | `rt_volumetric_light_samples` | 1 | Visibility samples per march sample, 1..4; 0 evaluates all lights |
 | `rt_volumetric_distance` | 2048 | Maximum camera path length for scattering, 16..10000 units |
 | `rt_volumetric_history` | 0.85 | Maximum temporal history weight, 0..0.95; 0 disables accumulation |
-| `rt_water_volume_cone` | 6 | Upward surface-light cone half angle, 0..30 degrees |
+| `rt_water_volume_cone` | 6 | Underwater sunlight cone half angle, 0..30 degrees |
 
 The ray budget is approximately active reduced pixels x intersected intervals x
 steps x light samples. A selected underwater solar sample may require a boundary

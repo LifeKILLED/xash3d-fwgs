@@ -58,21 +58,6 @@ bool volumeWaterBoundary(vec3 position, vec3 direction, float maximum, out float
     return true;
 }
 
-// GoldSrc water has no reliable sun/environment light. Like the fake caustics,
-// treat a visible upper liquid boundary as illuminated, independently of sky.
-vec3 volumeWaterSurfaceLight(vec3 position, float density) {
-    vec2 xi = rand3_f01(uvec3(ivec3(floor(position / 4.0)))).xy;
-    xi = fract(xi + float(ubo.ubo.frame_counter & 255u) * vec2(0.754877666, 0.569840296));
-    vec3 direction = volumeCone(vec3(0, 0, 1), ubo.ubo.water_volume_cone,
-        vec2(1.0 - sqrt(1.0 - xi.x), xi.y));
-    float distance;
-    bool liquid;
-    bool hit = volumeWaterBoundary(position, direction, 10000.0, distance, liquid);
-    if (!hit || !liquid || shadowTestAlphaMask(position, direction, max(distance - 0.02, 0.01)))
-        return vec3(0);
-    return vec3(exp(-max(density, 0.0) * distance));
-}
-
 struct VolumeLightSample {
     vec3 direction;
     vec3 air_direction;
@@ -182,7 +167,7 @@ vec3 volumeIncidentLight(vec3 position, vec3 view_ray, float g, bool water, floa
         uint id;
         if (j < lights.m.num_point_lights) {
             id = j;
-            if (water || lights.m.point_lights[id].environment == 0u) continue;
+            if (lights.m.point_lights[id].environment == 0u) continue;
         } else if (!polygon) {
             uint offset = j - lights.m.num_point_lights;
             id = clustered ? uint(light_grid.clusters_[cluster].point_lights[offset]) : offset;
@@ -228,8 +213,6 @@ vec3 volumeIntegrateInterval(vec3 origin, vec3 direction, vec2 interval, float d
         float density_weight = water ? 1.0 : volumeDensityWeight(volume, position);
         if (density_weight <= 0.0) continue;
         vec3 incident = volumeIncidentLight(position, direction, g, water, max(fog.params.x, 0.0));
-        if (water)
-            incident += volumeWaterSurfaceLight(position, fog.params.x);
         radiance += transmission * sigma_s * density_weight * incident * step_length;
     }
     return radiance;

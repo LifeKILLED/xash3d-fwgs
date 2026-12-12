@@ -37,6 +37,7 @@ layout(set = 0, binding = 28, rgba32f) uniform readonly image2D prev_lc_bounce_b
 #ifdef LC_CACHE_BOUNCE_WRITE_WATER_MASK
 // This pass runs before finalize overwrites lc_sh2 with this frame's lighting and mask.
 layout(set = 0, binding = 29, rgba16f) uniform readonly image2D lc_sh2;
+layout(set = 0, binding = 30, rgba32f) uniform readonly image2D lc_bounce_water_sun;
 #endif
 
 vec3 lcCacheBounceHit(int id, uint packed_normal, uint packed_color, vec3 direction)
@@ -87,14 +88,23 @@ void updatePixel(ivec2 pix)
         uvec4 hits = floatBitsToUint(imageLoad(lc_bounce_ids, pix));
         uvec4 blending = floatBitsToUint(imageLoad(lc_bounce_blending, pix));
 #ifdef LC_CACHE_BOUNCE_WRITE_WATER_MASK
+        uvec4 normals = uvec4(imageLoad(lc_bounce_normals0, pix));
+        uvec4 colors = uvec4(imageLoad(lc_bounce_colors0, pix));
         float previous_mask = lightcacheIsInitFrame() ? 0.0 : imageLoad(lc_sh2, pix).w;
         float current_mask = 0.0;
+        vec4 sun = imageLoad(lc_bounce_water_sun, pix);
         for (int i = 0; i < 4; ++i) {
             float transmission = lcCacheUnpackWaterTransmission(blending[i]);
             if (transmission > 0.0) {
                 float cosine = lcCacheBounceSample(pix, i, frame).x;
                 // Blend uniform and cosine weighting, each normalized over the hemisphere.
-                current_mask += 0.25 * mix(1.0, 2.0 * cosine, 0.5) * transmission;
+                int id = int(hits[i] & LC_CACHE_HIT_INDEX_MASK) - 2;
+                vec3 other_side = id > 0 ? lcCacheBounceHit(id, normals[i], colors[i],
+                    lcCacheBounceDirection(pix, i, normal, frame)) : vec3(0);
+                float luminance = dot(max(other_side, vec3(0)), vec3(0.2126, 0.7152, 0.0722));
+                // Both the sun and opposite-side lighting cross this same water
+                // segment. The packed transmission is applied exactly once.
+                current_mask += 0.25 * mix(1.0, 2.0 * cosine, 0.5) * transmission * (luminance + sun[i]);
             }
         }
         water_mask = mix(previous_mask, current_mask, LC_CACHE_WATER_CURRENT_WEIGHT);

@@ -18,7 +18,7 @@ void lcTraceRay(rayQueryEXT query, vec3 origin, vec3 direction, bool liquid_exit
         Material material = getKusok(index).material;
         if (liquid_exits && getModelHeader(rayQueryGetIntersectionInstanceIdEXT(query, false)).mode == MATERIAL_MODE_TRANSLUCENT) {
             // Brush normals point out of the liquid. Its inside is Vulkan front-facing.
-            if ((material.surface_flags & SURFACE_FLAG_LIQUID) != 0u && rayQueryGetIntersectionFrontFaceEXT(query, false))
+            if ((material.surface_flags & SURFACE_FLAG_LIQUID) != 0u)
                 rayQueryConfirmIntersectionEXT(query);
             continue;
         }

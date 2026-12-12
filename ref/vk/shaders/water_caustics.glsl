@@ -99,7 +99,7 @@ float waterCausticFocus(vec3 position, vec3 geometry_normal, float pixel_radius,
 
 vec3 waterCausticIrradiance(ivec2 pix, vec3 geometry_normal)
 {
-    float water_mask = imageLoad(emissive, pix).w * smoothstep(-1.0, 0.0, geometry_normal.z);
+    float water_mask = imageLoad(emissive, pix).w;
     if (!(water_mask > 0.0))
         return vec3(0);
 
