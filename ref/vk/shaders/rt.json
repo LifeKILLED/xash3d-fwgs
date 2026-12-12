@@ -17,6 +17,11 @@
 		"persistent": ["lc_local_position", "lc_local_normal", "lc_sh2"],
 		"single_history": ["temporal_asvgf_reproj_depth"],
 		"extents": {
+			"volumetric": {
+				"divisor": [2, 2],
+				"images": ["volume_raw", "volume_raw_guide", "volume_raw_anchor", "temporal_volume",
+				           "temporal_volume_guide", "temporal_volume_anchor", "volume_filtered"]
+			},
 			"lightcache": {
 				"fixed": [512, 512],
 				"images": [
@@ -92,6 +97,18 @@
 	},
 	"primary_ray": {
 		"comp": "ray_primary"
+	},
+	"volumetric_trace": {
+		"dispatch": "volumetric",
+		"comp": "volumetric_trace"
+	},
+	"volumetric_temporal": {
+		"dispatch": "volumetric",
+		"comp": "volumetric_temporal"
+	},
+	"volumetric_spatial": {
+		"dispatch": "volumetric",
+		"comp": "volumetric_spatial"
 	},
 	"light_direct_poly": {
 		"bypass": "projected",

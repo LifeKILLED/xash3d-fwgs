@@ -89,6 +89,15 @@ struct Vertex {
 #define SURFACE_FLAG_LIQUID 1u
 #define WATER_REFRACTION_IOR 1.333
 
+// Last slot is reserved for the runtime test volume.
+#define MAX_FOG_VOLUMES 17
+
+struct FogVolume {
+	vec4 mins_density; // world AABB minimum, extinction per world unit
+	vec4 maxs_g; // world AABB maximum, phase asymmetry
+	vec4 albedo; // linear RGB single-scattering albedo, edge fade width in world units
+};
+
 #define TEX_BASE_SKYBOX 0x0f000000u
 
 struct Material {
@@ -214,6 +223,7 @@ struct LightCluster {
 #define DEBUG_DISPLAY_SHADOW_SIGMA_SPEC 21
 #define DEBUG_DISPLAY_BLOOM_SOURCE 22
 #define DEBUG_DISPLAY_BLOOM 23
+#define DEBUG_DISPLAY_VOLUMETRIC 24
 // add more when needed
 
 #define DEBUG_FLAG_WHITE_FURNACE (1<<0)
@@ -263,7 +273,17 @@ struct UniformBuffer {
 	uint fog_enabled;
 	uint fog_liquid; // Camera fog comes from a liquid rather than global/custom fog.
 	float fog_sky_half_size;
-	PAD(1)
+	uint _fog_padding; // Explicit in GLSL too: following scalars must start at byte 640.
+
+	uint water_volumetric;
+	uint fog_volume_count;
+	uint volumetric_divisor;
+	uint volumetric_steps;
+	uint volumetric_light_samples;
+	float volumetric_history;
+	float volumetric_distance;
+	float water_volume_cone;
+	STRUCT FogVolume fog_volumes[MAX_FOG_VOLUMES];
 
 };
 

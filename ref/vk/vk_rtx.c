@@ -18,6 +18,7 @@
 #include "vulkan/VCombuf.h"
 #include "vk_logs.h"
 #include "rt_kusochki.h"
+#include "vk_mapents.h"
 
 #include "std/profiler.h"
 
@@ -25,6 +26,8 @@
 #include "pmove.h"
 
 #include <string.h>
+#include <math.h>
+#include <stdio.h>
 
 #define LOG_MODULE rt
 
@@ -61,6 +64,8 @@ static struct {
 	uint32_t lightcache_init_frame;
 
 	int max_frame_width, max_frame_height;
+	qboolean fog_test_active;
+	vec3_t fog_test_origin;
 
 	struct {
 		cvar_t *rt_debug_display_only;
@@ -77,6 +82,8 @@ void VK_RayNewMapBegin( void ) {
 	// TODO it seems like these are unnecessary leftovers. Moreover, they are actively harmful,
 	// as they recreate things that are in fact pretty much static. Untangle this.
 	g_rtx.lightcache_needs_init = true;
+	g_rtx.fog_test_active = false;
+	if (rt_fog_volume_test) gEngine.Cvar_Set("rt_fog_volume_test", "0");
 	RT_VkAccelNewMap();
 	RT_RayModel_Clear();
 }
@@ -96,6 +103,7 @@ static void parseDebugDisplayValue( void ) {
 
 	const char *cvalue = g_rtx.debug.rt_debug_display_only->string;
 #define LIST_DISPLAYS(X) \
+	X(VOLUMETRIC, "filtered volumetric single scattering only") \
 	X(BLOOM_SOURCE, "thresholded HDR bloom source") \
 	X(BLOOM, "HDR bloom halo only") \
 	X(BASECOLOR, "material base_color value") \
@@ -177,6 +185,58 @@ static uint32_t getRandomSeed( void ) {
 	return (uint32_t)gEngine.COM_RandomLong(0, INT32_MAX);
 }
 
+static float volumeCvar(cvar_t *cvar, float fallback, float low, float high) {
+	return isfinite(cvar->value) ? bound(low, cvar->value, high) : fallback;
+}
+
+static void addTestFogVolume(void) {
+	const int argc = gEngine.Cmd_Argc();
+	if (argc != 1 && argc != 2 && argc != 3 && argc != 6 && argc != 7 && argc != 8) {
+		gEngine.Con_Printf("Usage: rt_fog_volume_add [radius [density [r g b [anisotropy [fade]]]]]\nRadius and fade are world units; colour is linear RGB 0..1.\n");
+		return;
+	}
+	const float low[] = {0.01f, 0.f, 0.f, 0.f, 0.f, -0.95f, 0.f};
+	const float high[] = {1000000.f, 1.f, 1.f, 1.f, 1.f, 0.95f, 1000000.f};
+	float value[7] = {0};
+	for (int i = 0; i < argc - 1; ++i) {
+		char trailing;
+		if (sscanf(gEngine.Cmd_Argv(i + 1), "%f%c", &value[i], &trailing) != 1 ||
+			!isfinite(value[i]) || value[i] < low[i] || value[i] > high[i]) {
+			gEngine.Con_Printf("Invalid fog argument %d: expected finite value in %g..%g; volume unchanged\n", i + 1, low[i], high[i]);
+			return;
+		}
+	}
+	// Validate the complete request before changing any live settings.
+	if (argc >= 2) gEngine.Cvar_Set("rt_fog_volume_radius", gEngine.Cmd_Argv(1));
+	if (argc >= 3) gEngine.Cvar_Set("rt_fog_volume_density", gEngine.Cmd_Argv(2));
+	if (argc >= 6) {
+		char color[96];
+		Q_snprintf(color, sizeof(color), "%.9g %.9g %.9g", value[2], value[3], value[4]);
+		gEngine.Cvar_Set("rt_fog_volume_color", color);
+	}
+	if (argc >= 7) gEngine.Cvar_Set("rt_fog_volume_anisotropy", gEngine.Cmd_Argv(6));
+	if (argc == 8) gEngine.Cvar_Set("rt_fog_volume_fade", gEngine.Cmd_Argv(7));
+	g_rtx.fog_test_active = false;
+	gEngine.Cvar_Set("rt_fog_volume_test", "1");
+	g_rtx.discontinuity = true;
+}
+
+static void testFogColor(vec3_t color) {
+	char trailing;
+	if (sscanf(rt_fog_volume_color->string, "%f %f %f %c", &color[0], &color[1], &color[2], &trailing) != 3 ||
+		!isfinite(color[0]) || !isfinite(color[1]) || !isfinite(color[2])) {
+		VectorSet(color, 0.95f, 0.95f, 0.95f);
+		return;
+	}
+	for (int i = 0; i < 3; ++i) color[i] = bound(0.f, color[i], 1.f);
+}
+
+static void removeTestFogVolume(void) {
+	g_rtx.fog_test_active = false;
+	gEngine.Cvar_Set("rt_fog_volume_test", "0");
+	g_rtx.discontinuity = true;
+}
+
 static void produceUboResource(struct Producer* p, struct vk_combuf_s *combuf, const FrameContext *ctx) {
 	// TODO using frame_sequence is only accidental synchronization. It should be done via e.g. resource->consumed or smth.
 	const size_t ubo_slot_offset = (ctx->frame_sequence % MAX_FRAMES_IN_FLIGHT) * g_rtx.uniform.unit_size;
@@ -233,7 +293,11 @@ static struct UniformBuffer prepareUniformBuffer( const vk_ray_frame_render_args
 	// A change of signal representation must not blend in the previous mode.
 	cvar_t *const temporal_settings[] = {vk_gi_sh_blur, rt_gi_sh_temporal,
 		rt_gi_poisson, rt_denoise_gi_by_sh, rt_separated_reflection, rt_disable_reprojection,
-		rt_disable_gi, rt_spatial_reconstruction, rt_bounces, rt_projected_sampling};
+		rt_disable_gi, rt_spatial_reconstruction, rt_bounces, rt_projected_sampling,
+		rt_water_volumetric, rt_fog_volume_test, rt_fog_volume_density, rt_volumetric_divisor,
+		rt_fog_volume_color, rt_fog_volume_radius, rt_fog_volume_anisotropy, rt_fog_volume_fade,
+		rt_volumetric_steps, rt_volumetric_light_samples, rt_volumetric_history,
+		rt_volumetric_distance, rt_water_volume_cone, vk_fog};
 	for (size_t i = 0; i < sizeof(temporal_settings) / sizeof(temporal_settings[0]); ++i) {
 		if (temporal_settings[i]->flags & FCVAR_CHANGED) {
 			temporal_settings[i]->flags &= ~FCVAR_CHANGED;
@@ -250,6 +314,50 @@ static struct UniformBuffer prepareUniformBuffer( const vk_ray_frame_render_args
 
 	parseDebugFlags();
 	ret.debug_flags = g_rtx.debug.rt_debug_flags_value;
+
+	ret.volumetric_divisor = (uint32_t)volumeCvar(rt_volumetric_divisor, 3.f, 2.f, 3.f);
+	ret.volumetric_steps = (uint32_t)volumeCvar(rt_volumetric_steps, 16.f, 4.f, 64.f);
+	ret.volumetric_light_samples = (uint32_t)volumeCvar(rt_volumetric_light_samples, 1.f, 0.f, 4.f);
+	ret.volumetric_history = volumeCvar(rt_volumetric_history, 0.85f, 0.f, 0.95f);
+	ret.volumetric_distance = volumeCvar(rt_volumetric_distance, 2048.f, 16.f, 10000.f);
+	ret.water_volume_cone = DEG2RAD(volumeCvar(rt_water_volume_cone, 6.f, 0.f, 30.f));
+	if (!CVAR_TO_BOOL(rt_fog_volume_test)) {
+		g_rtx.fog_test_active = false;
+	} else if (!g_rtx.fog_test_active) {
+		for (int i = 0; i < 3; ++i) g_rtx.fog_test_origin[i] = view_inv[i][3];
+		g_rtx.fog_test_active = true;
+		g_rtx.discontinuity = true;
+		gEngine.Con_Printf("Fog test cube at %.1f %.1f %.1f (radius %.3f world units, density %.5f, color %s, anisotropy %.3f)\n",
+			g_rtx.fog_test_origin[0], g_rtx.fog_test_origin[1], g_rtx.fog_test_origin[2],
+			rt_fog_volume_radius->value, rt_fog_volume_density->value, rt_fog_volume_color->string, rt_fog_volume_anisotropy->value);
+	}
+	if (ret.fog_enabled && !(ret.debug_flags & DEBUG_FLAG_WHITE_FURNACE)) {
+		ret.water_volumetric = CVAR_TO_BOOL(rt_water_volumetric);
+		ret.fog_volume_count = Q_min(g_map_entities.fog_volume_count, MAX_FOG_VOLUMES - 1);
+		for (uint32_t i = 0; i < ret.fog_volume_count; ++i) {
+			struct FogVolume *v = &ret.fog_volumes[i];
+			VectorCopy(g_map_entities.fog_volumes[i].mins, v->mins_density);
+			VectorCopy(g_map_entities.fog_volumes[i].maxs, v->maxs_g);
+			VectorCopy(g_map_entities.fog_volumes[i].albedo, v->albedo);
+			v->albedo[3] = g_map_entities.fog_volumes[i].fade;
+			v->mins_density[3] = g_map_entities.fog_volumes[i].density;
+			v->maxs_g[3] = g_map_entities.fog_volumes[i].anisotropy;
+		}
+		if (g_rtx.fog_test_active) {
+			struct FogVolume *v = &ret.fog_volumes[ret.fog_volume_count++];
+			const float radius = volumeCvar(rt_fog_volume_radius, 196.8504f, 0.01f, 1000000.f);
+			vec3_t color;
+			testFogColor(color);
+			for (int i = 0; i < 3; ++i) {
+				v->mins_density[i] = g_rtx.fog_test_origin[i] - radius;
+				v->maxs_g[i] = g_rtx.fog_test_origin[i] + radius;
+				v->albedo[i] = color[i];
+			}
+			v->mins_density[3] = volumeCvar(rt_fog_volume_density, 0.0002f, 0.f, 1.f);
+			v->maxs_g[3] = volumeCvar(rt_fog_volume_anisotropy, 0.2f, -0.95f, 0.95f);
+			v->albedo[3] = volumeCvar(rt_fog_volume_fade, 0.f, 0.f, 1000000.f);
+		}
+	}
 
 	ret.random_seed = getRandomSeed();
 
@@ -485,6 +593,8 @@ qboolean VK_RayInit( void )
 	RT_RayModel_Clear();
 
 	gEngine.Cmd_AddCommand("rt_debug_reload_pipelines", reloadPipeline, "Reload RT pipelines");
+	gEngine.Cmd_AddCommand("rt_fog_volume_add", addTestFogVolume, "Place/reposition test fog: [radius [density [r g b [anisotropy [fade]]]]]");
+	gEngine.Cmd_AddCommand("rt_fog_volume_remove", removeTestFogVolume, "Remove the runtime test fog cube (map fog is retained)");
 
 #define X(name, info) #name ", "
 	g_rtx.debug.rt_debug_display_only = gEngine.Cvar_Get("rt_debug_display_only", "", FCVAR_GLCONFIG,
@@ -502,6 +612,8 @@ qboolean VK_RayInit( void )
 
 void VK_RayShutdown( void ) {
 	ASSERT(vk_core.rtx);
+	gEngine.Cmd_RemoveCommand("rt_fog_volume_add");
+	gEngine.Cmd_RemoveCommand("rt_fog_volume_remove");
 
 	destroyMeatpipe();
 	R_BrushLightcacheShutdown();

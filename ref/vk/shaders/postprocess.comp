@@ -18,6 +18,31 @@ layout(set = 0, binding = 13, rgba32f) uniform readonly image2D prev_temporal_ex
 layout(set = 0, binding = 14, rgba32f) uniform readonly image2D position_t;
 layout(set = 0, binding = 15, rgba16f) uniform writeonly image2D out_bloom_a;
 layout(set = 0, binding = 16, rgba16f) uniform readonly image2D translucency;
+layout(set = 0, binding = 17, rgba16f) uniform readonly image2D volume_filtered;
+layout(set = 0, binding = 18, rgba32f) uniform readonly image2D volume_guide;
+layout(set = 0, binding = 19, rgba32f) uniform readonly image2D temporal_volume_guide;
+#include "volumetric_medium.glsl"
+
+vec3 readVolume(ivec2 pixel) {
+    if (!volumeEnabled()) return vec3(0);
+    ivec2 size = volumeResolution();
+    vec2 p = (vec2(pixel) + 0.5) / float(ubo.ubo.volumetric_divisor) - 0.5;
+    ivec2 base = ivec2(floor(p));
+    vec2 f = fract(p);
+    vec4 guide = imageLoad(volume_guide, pixel);
+    vec3 result = vec3(0);
+    float sum = 0.0;
+    for (int y = 0; y < 2; ++y) for (int x = 0; x < 2; ++x) {
+        ivec2 tap = clamp(base + ivec2(x,y), ivec2(0), size-1);
+        float w = (x == 0 ? 1.0-f.x : f.x) * (y == 0 ? 1.0-f.y : f.y);
+        w *= volumeGuideWeight(guide, imageLoad(temporal_volume_guide, tap));
+        result += imageLoad(volume_filtered, tap).rgb * w;
+        sum += w;
+    }
+    // No matching optical path means a disocclusion/thin edge. Never borrow fog
+    // through an opaque foreground or across a different water volume.
+    return sum > 1e-6 ? result / sum : vec3(0);
+}
 
 vec4 loadExposureTemporalData(ivec2 pix) {
     return imageLoad(prev_temporal_exposure, pix);
@@ -47,7 +72,13 @@ void main() {
     const vec4 legacy = imageLoad(legacy_blend, pix);
     const vec4 foreground = imageLoad(translucency, pix);
     const float transmission = 1.0 - foreground.a;
-    const vec3 lighting = foreground.rgb + transmission * opaque.rgb;
+    const vec3 scattering = readVolume(pix);
+    if (mode == DEBUG_DISPLAY_VOLUMETRIC) {
+        imageStore(out_bloom_a, pix, vec4(0));
+        imageStore(out_hdr_composed, pix, vec4(LINEARtoSRGB(scattering * readAutoExposure(res)), 0));
+        return;
+    }
+    const vec3 lighting = foreground.rgb + transmission * opaque.rgb + scattering;
     const vec3 emission = transmission * imageLoad(emissive, pix).rgb;
     vec3 colour = (lighting + emission) * legacy.a;
 

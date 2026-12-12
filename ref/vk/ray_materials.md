@@ -129,6 +129,152 @@ liquid. This works with both vanilla alpha and physical refraction. Opaque water
 still hides its background. A single current liquid medium is tracked; overlapping
 or nested liquid volumes are not resolved with a medium stack.
 
+## Volumetric water and local fog
+
+`rt_water_volumetric 1` replaces the constant liquid fog colour with lit single
+scattering. The original brush texture's `fogParams` still supplies the colour
+and exponential extinction density. Its linear RGB colour, multiplied by 0.9,
+is the single-scattering albedo; the rest of the extinction is absorption.
+The visible upper liquid surface acts as an artificial light source, matching the
+fake caustics' assumption that space above water is lit. Geometry between a sample
+and that surface blocks it; the contribution fades with underwater distance.
+Extinction is evaluated analytically at full resolution over actual ray lengths,
+including segments viewed through a refracting surface. Volumetric water is
+enabled by default (`rt_water_volumetric 1`); setting it to 0 restores legacy
+liquid fog. `vk_fog 0` disables both volumetric media.
+
+Air fog is confined to world-aligned boxes defined in
+`luchiki/maps/<mapname>.patch` (or the BSP entity lump):
+
+```
+{
+    "classname" "xvk_fog_volume"
+    "origin" "0 0 0"
+    "mins" "-192 -192 0"
+    "maxs" "192 192 128"
+    "density" "0.0002"
+    "albedo" "0.35 0.8 0.4"
+    "anisotropy" "0.2"
+    "fade" "48"
+}
+```
+
+`mins` and `maxs` are offsets from `origin` in Half-Life world units.
+Alternatively, `"radius" "196.8504"` creates a cube with that half extent on each
+axis, so its side length is twice the radius. Radius is 0.01..1000000 world units.
+Provide either both bounds or radius; complete `mins`/`maxs` take precedence if
+radius is also present. Partial bounds are rejected. `color` is an alias for
+`albedo`, with the same linear RGB 0..1 range; the last of these keys wins.
+`origin` defaults to zero. `density` is extinction per world unit, default
+0.0002, allowed 0..1. `albedo` is **linear RGB**, each component in 0..1,
+default 0.95 in every channel. It controls scattering colour, not emission.
+`anisotropy` is the Henyey-Greenstein phase parameter, -0.95..0.95, default 0.2.
+`fade` is the inward edge fade width in world units (0..1000000, default 0).
+Density rises smoothly from zero at the nearest box face to its specified value
+at this distance inside. If it exceeds half the smallest side, full density is
+not reached. Edge falloff affects scattering and extinction, and extinction
+through soft edges is approximated by 16 midpoint samples.
+Positive values favour forward scattering; values closer to zero make shafts
+easier to see from the side. Invalid/nonfinite values and empty boxes are rejected.
+There are at most 16 map boxes, plus one runtime test box. Overlapping air boxes
+add their extinction and scattering coefficients. Air boxes do not add fog inside
+liquids. They do not change gameplay contents or require BSP recompilation.
+
+To place a stationary 10 x 10 x 10 metre test box around the current camera:
+
+```
+rt_fog_volume_test 1
+```
+
+The 0-to-1 transition captures the position; the box does not follow the player.
+`rt_fog_volume_test 0` or `rt_fog_volume_remove` removes it.
+`rt_fog_volume_add` places/repositions it even when the cvar is already 1.
+The test cube supports the same medium parameters as map boxes:
+
+| Cvar | Default | Meaning |
+| --- | --- | --- |
+| `rt_fog_volume_radius` | 196.8504 | Cube half extent in world units, 0.01..1000000 |
+| `rt_fog_volume_density` | 0.0002 | Extinction per world unit, 0..1 |
+| `rt_fog_volume_color` | `0.95 0.95 0.95` | Linear RGB scattering albedo, each component 0..1 |
+| `rt_fog_volume_anisotropy` | 0.2 | Phase asymmetry, -0.95..0.95 |
+| `rt_fog_volume_fade` | 0 | Inward edge fade width in world units; 0 gives hard edges |
+
+Changes apply live without repositioning the test cube and reset filter history.
+The add command also accepts optional positional parameters:
+
+```
+rt_fog_volume_add [radius [density [r g b [anisotropy [fade]]]]]
+rt_fog_volume_add 200 0.00035 0.65 0.7 0.8 0.2 48
+```
+
+Omitted parameters retain their cvar values. Invalid command arguments are
+rejected before changing the volume or any settings. These test settings
+are not archived, and the test box is removed on a new map. Map boxes are retained
+by the remove command. Ten metres uses GoldSrc's conventional one-inch world unit:
+393.7008 units per side.
+
+All renderer light types are eligible: directional/environment, spherical point,
+spot, and emissive polygons, including moving sources and lightstyles. Local
+sources use the existing spatial/PVS light lists. Directional environment lights
+affect air fog; liquid uses the artificial illuminated surface instead. Polygon radiance uses the uploaded centre, area,
+emitting-plane cosine and inverse squared distance, capped at a hemisphere's solid
+angle close to an emitter. Point/spot radiance uses the existing source solid angle
+and spot attenuation. This is direct lighting only, without volumetric GI.
+
+By default, weighted reservoirs consider every eligible source but trace visibility
+for one selected source at each march sample. Selection is weighted by unoccluded
+phase-weighted radiance and compensated by its probability. No light category is
+excluded. `rt_volumetric_light_samples 0` instead traces every eligible source,
+which is a useful reference but can be much more expensive.
+
+Below water, the artificial surface light is sampled in an upward cone. A sample
+must reach a liquid boundary without hitting an occluder; geometry and lighting
+above that boundary are deliberately not evaluated. Its energy decays over the
+underwater path. The cone sequence is anchored in world space and varies over time
+for accumulation. Local underwater lights
+also include shadow visibility and underwater extinction. The model assumes a
+horizontal mean water interface and a single liquid interval on a light path;
+arbitrary nested media and exact wave caustics are outside this pass.
+
+| Cvar | Default | Meaning |
+| --- | --- | --- |
+| `rt_volumetric_divisor` | 3 | Width and height divisor, 2 or 3 (1/4 or 1/9 as many rays) |
+| `rt_volumetric_steps` | 16 | Stratified lighting samples per intersected medium interval, 4..64 |
+| `rt_volumetric_light_samples` | 1 | Visibility samples per march sample, 1..4; 0 evaluates all lights |
+| `rt_volumetric_distance` | 2048 | Maximum camera path length for scattering, 16..10000 units |
+| `rt_volumetric_history` | 0.85 | Maximum temporal history weight, 0..0.95; 0 disables accumulation |
+| `rt_water_volume_cone` | 6 | Upward surface-light cone half angle, 0..30 degrees |
+
+The ray budget is approximately active reduced pixels x intersected intervals x
+steps x light samples. A selected underwater solar sample may require a boundary
+query and an air visibility query. Lower resolution does not make exhaustive
+shadowing of many lights free. Start at divisor 3 / 16 steps / 1 light sample and
+profile the `volumetric_trace`, `volumetric_temporal`, and `volumetric_spatial`
+GPU scopes. Increase steps or light samples for noise; use divisor 2 when shafts
+or medium boundaries need more spatial detail. Scattering stops at the configured
+view distance, while analytic camera-path extinction still covers the full path.
+
+The reduced pass reuses the camera's optical path, including transparency,
+refraction, Fresnel weights and decals. Temporal reprojection uses a world-space
+medium anchor, validates depth and optical-path signatures, and clamps history to
+the current neighbourhood. A short spatial filter and depth/medium-aware upsample
+run before HDR exposure and bloom. `rt_disable_reprojection 1` disables volumetric
+history too. Switching settings resets history. `rt_debug_display_only VOLUMETRIC`
+shows only filtered scattering. Empty/disabled media take an early exit.
+
+Storage reserves half-resolution images so the 2/3 divisor can switch live without
+recreating pipelines. Divisor 3 traces only the active one-third-resolution region.
+Very thin/disoccluded features can temporarily lose scattering if no reduced
+sample has the same optical path; the upsample rejects those taps instead of
+leaking fog through foreground geometry. Reflection branches retain their existing
+cached shading; this pass integrates the camera's continuing transmission path.
+
+This follows UE5's separation of medium density/albedo/phase from light injection,
+visibility, and temporal filtering, but integrates along reduced camera rays rather
+than introducing a full froxel grid. See Epic's
+[Volumetric Fog](https://dev.epicgames.com/documentation/en-us/unreal-engine/volumetric-fog-in-unreal-engine?application_version=5.5)
+and [Local Fog Volumes](https://dev.epicgames.com/documentation/en-us/unreal-engine/local-fog-volumes-in-unreal-engine?application_version=5.5).
+
 ## Override files and precedence
 
 The loader reads, in order:
