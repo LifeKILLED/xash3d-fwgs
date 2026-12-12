@@ -116,17 +116,20 @@ void tracePrimarySegment(rayQueryEXT rq, Ray ray, float t_min) {
 vec3 cachedReflection(vec3 origin, vec3 direction, float roughness, float path_length) {
 	rayQueryEXT rq;
 	lcTraceRay(rq, origin, direction);
-	if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionTriangleEXT) {
+	const bool committed = rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionTriangleEXT;
+	const float distance = committed ? rayQueryGetIntersectionTEXT(rq, true) : LC_TRACE_DISTANCE;
+	const vec4 blend = traceBounceBlending(origin, direction, distance);
+	if (committed) {
 		RayPayloadPrimary hit = EMPTY_HIT;
 		primaryRayHit(rq, hit, path_length);
 		if (hit.hit_t.w > 0.0) {
 			traceDecals(hit);
-			return lcCachedIrradiance(rayLightmapUV(rq), normalDecode(hit.normals_gs.zw)) * hit.base_color_a.rgb
-				+ hit.emissive.rgb;
+			return blend.rgb + blend.a * (lcCachedIrradiance(rayLightmapUV(rq), normalDecode(hit.normals_gs.zw))
+				* hit.base_color_a.rgb + hit.emissive.rgb);
 		}
 	}
 	const float sky_lod = roughness * float(textureQueryLevels(skybox) - 1);
-	return sampleSkybox(direction, sky_lod);
+	return blend.rgb + blend.a * sampleSkybox(direction, sky_lod);
 }
 
 vec3 shadeTranslucent(rayQueryEXT rq, RayPayloadPrimary hit, OpticalInterface surface, vec3 incoming,

@@ -150,6 +150,11 @@ vec3 reconstruct(ivec2 p, vec3 center, out float meanRayLength) {
         mat2 gatherRotation = excess ? mat2(rc,rs,-rs,rc) : rotation;
         vec3 sum = excess ? vec3(0.0) : center;
         float weightSum = excess ? 0.0 : 1.0;
+#if RECON_USE_CENTER_BRDF && RECON_USE_PHONG_SPOT
+        // The response gain is also a gather weight: normalize by it to keep
+        // a uniform reflected signal unchanged as the gather radius grows.
+        vec3 responseWeightSum = vec3(weightSum);
+#endif
         float lengthSum = meanRayLength;
         float lengthWeightSum = meanRayLength > 0.0 ? 1.0 : 0.0;
 #if RECON_USE_CENTER_BRDF && RECON_USE_HIT_DEDUP
@@ -252,6 +257,9 @@ vec3 reconstruct(ivec2 p, vec3 center, out float meanRayLength) {
             acceptedHits[acceptedCount++] = hit.xyz;
 #endif
             sum += contribution*weight;
+#if RECON_USE_PHONG_SPOT
+            responseWeightSum += gain * weight;
+#endif
             weightSum += weight;
             // Use the accepted base gather and distances from the center, just
             // like radiance reconstruction. Residual fireflies do not steer it.
@@ -273,7 +281,11 @@ vec3 reconstruct(ivec2 p, vec3 center, out float meanRayLength) {
             }
 #endif
         }
+#if RECON_USE_CENTER_BRDF && RECON_USE_PHONG_SPOT
+        if (weightSum > 0.0) result += sum / max(responseWeightSum, vec3(1e-6));
+#else
         if (weightSum > 0.0) result += sum/weightSum;
+#endif
         if (!excess && lengthWeightSum > 0.0)
             meanRayLength = mix(meanRayLength, lengthSum/lengthWeightSum, contactBlend);
     }
