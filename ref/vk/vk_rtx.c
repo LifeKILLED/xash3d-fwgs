@@ -78,12 +78,16 @@ static struct {
 	} debug;
 } g_rtx = {0};
 
+void VK_RayClearTestFogVolume( void ) {
+	g_rtx.fog_test_active = false;
+	if (rt_fog_volume_test) gEngine.Cvar_Set("rt_fog_volume_test", "0");
+}
+
 void VK_RayNewMapBegin( void ) {
 	// TODO it seems like these are unnecessary leftovers. Moreover, they are actively harmful,
 	// as they recreate things that are in fact pretty much static. Untangle this.
 	g_rtx.lightcache_needs_init = true;
-	g_rtx.fog_test_active = false;
-	if (rt_fog_volume_test) gEngine.Cvar_Set("rt_fog_volume_test", "0");
+	VK_RayClearTestFogVolume();
 	RT_VkAccelNewMap();
 	RT_RayModel_Clear();
 }

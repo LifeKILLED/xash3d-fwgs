@@ -300,8 +300,11 @@ void R_NewMap( void ) {
 	RT_FrameDiscontinuity();
 
 	// Skip clearing already loaded data if the map hasn't changed.
-	if (is_save_load)
+	if (is_save_load) {
+		// Map and patch volumes are already loaded, but runtime fog must not survive a load.
+		VK_RayClearTestFogVolume();
 		return;
+	}
 
 	// Make sure that we're not rendering anything before starting to mess with GPU objects
 	XVK_CHECK(vkDeviceWaitIdle(vk_core.device));
