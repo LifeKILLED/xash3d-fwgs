@@ -180,7 +180,9 @@ vec3 volumeIncidentLight(vec3 position, vec3 view_ray, float g, bool water, floa
         VolumeLightSample light = volumeLight(id, polygon, position, view_ray, g, water);
         float weight = volumeLightWeight(light.value);
         if (!(weight > 0.0) || isnan(weight) || isinf(weight)) continue;
-        if (samples == 0u) {
+        // Directional lights are always traced and never compete with local
+        // lights for reservoir weight or visibility samples.
+        if (samples == 0u || light.environment) {
             exhaustive += light.value * volumeVisibility(light, position, water, water_density);
         } else {
             total += weight;
@@ -189,12 +191,12 @@ vec3 volumeIncidentLight(vec3 position, vec3 view_ray, float g, bool water, floa
         }
     }
     if (samples == 0u) return exhaustive;
-    if (!(total > 0.0)) return vec3(0);
+    if (!(total > 0.0)) return exhaustive;
     vec3 result = vec3(0);
     for (uint k = 0u; k < samples; ++k)
         result += selected[k].value * (total / max(volumeLightWeight(selected[k].value), 1e-20)) *
             volumeVisibility(selected[k], position, water, water_density);
-    return result / float(samples);
+    return exhaustive + result / float(samples);
 }
 
 vec3 volumeIntegrateInterval(vec3 origin, vec3 direction, vec2 interval, float distance, float fog_distance,

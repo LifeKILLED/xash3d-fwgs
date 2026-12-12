@@ -53,7 +53,7 @@ void VK_LoadCvarsAfterInit( void )
 		rt_fog_volume_fade = gEngine.Cvar_Get("rt_fog_volume_fade", "0", 0, "Test fog boundary fade width in world units, 0 for hard edges");
 		rt_volumetric_divisor = gEngine.Cvar_Get("rt_volumetric_divisor", "3", FCVAR_GLCONFIG, "Volumetric width/height divisor: 2 or 3");
 		rt_volumetric_steps = gEngine.Cvar_Get("rt_volumetric_steps", "16", FCVAR_GLCONFIG, "Stratified samples per intersected medium interval, 4 to 64");
-		rt_volumetric_light_samples = gEngine.Cvar_Get("rt_volumetric_light_samples", "1", FCVAR_GLCONFIG, "Visibility samples per volume sample, 1 to 4; 0 evaluates all lights");
+		rt_volumetric_light_samples = gEngine.Cvar_Get("rt_volumetric_light_samples", "1", FCVAR_GLCONFIG, "Local light visibility samples per volume sample, 1 to 4; 0 evaluates all lights; directional lights are always evaluated");
 		rt_volumetric_history = gEngine.Cvar_Get("rt_volumetric_history", "0.85", FCVAR_GLCONFIG, "Volumetric temporal history weight, 0 to 0.95");
 		rt_volumetric_distance = gEngine.Cvar_Get("rt_volumetric_distance", "2048", FCVAR_GLCONFIG, "Maximum camera path length for volumetric scattering");
 		rt_water_volume_cone = gEngine.Cvar_Get("rt_water_volume_cone", "6", FCVAR_GLCONFIG, "Underwater sunlight cone half angle in degrees, 0 to 30");

@@ -220,11 +220,12 @@ emitting-plane cosine and inverse squared distance, capped at a hemisphere's sol
 angle close to an emitter. Point/spot radiance uses the existing source solid angle
 and spot attenuation. This is direct lighting only, without volumetric GI.
 
-By default, weighted reservoirs consider every eligible source but trace visibility
-for one selected source at each march sample. Selection is weighted by unoccluded
-phase-weighted radiance and compensated by its probability. No light category is
-excluded. `rt_volumetric_light_samples 0` instead traces every eligible source,
-which is a useful reference but can be much more expensive.
+At each march sample, every eligible directional/environment light is evaluated
+directly. Weighted reservoirs select local point, spot, and polygon lights using
+unoccluded phase-weighted radiance, with compensation for selection probability.
+By default, one local light visibility sample is traced in addition to the
+directional lights. `rt_volumetric_light_samples 0` instead traces every eligible
+source, which is a useful reference but can be much more expensive.
 
 Below water, sunlight is sampled through a cone around its mean refracted direction.
 A sample must reach a liquid boundary without hitting an occluder, then see the sky
@@ -238,7 +239,7 @@ arbitrary nested media and exact wave caustics are outside this pass.
 | --- | --- | --- |
 | `rt_volumetric_divisor` | 3 | Width and height divisor, 2 or 3 (1/4 or 1/9 as many rays) |
 | `rt_volumetric_steps` | 16 | Stratified lighting samples per intersected medium interval, 4..64 |
-| `rt_volumetric_light_samples` | 1 | Visibility samples per march sample, 1..4; 0 evaluates all lights |
+| `rt_volumetric_light_samples` | 1 | Local light visibility samples per march sample, 1..4; 0 evaluates all lights; directional lights are always evaluated |
 | `rt_volumetric_distance` | 2048 | Maximum camera path length for scattering, 16..10000 units |
 | `rt_volumetric_history` | 0.85 | Maximum temporal history weight, 0..0.95; 0 disables accumulation |
 | `rt_water_volume_cone` | 6 | Underwater sunlight cone half angle, 0..30 degrees |
