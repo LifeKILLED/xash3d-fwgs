@@ -12,7 +12,7 @@ layout(set = 0, binding = 13, rgba16f) uniform writeonly image2D out_temporal_he
 layout(set = 0, binding = 14, rgba16f) uniform writeonly image2D out_temporal_heitz_ss;
 layout(set = 0, binding = 15, rgba16f) uniform writeonly image2D out_temporal_heitz_us;
 
-const float HEITZ_MAX_HISTORY = 8.0;
+const float HEITZ_MAX_HISTORY = 4.0;
 const float HEITZ_HISTORY_NORMAL_DOT = 0.9;
 const float HEITZ_HISTORY_CHANGE_MIN = 0.1;
 const float HEITZ_HISTORY_CHANGE_MAX = 0.4;

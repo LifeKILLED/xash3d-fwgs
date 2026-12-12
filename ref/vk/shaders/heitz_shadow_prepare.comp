@@ -11,8 +11,6 @@ layout(set = 0, binding = 2, rgba16f) uniform readonly image2D normals_gs;
 #include "heitz_shadow_common.glsl"
 #include "heitz_shadow_raw.glsl"
 layout(set = 0, binding = 12, rgba32f) uniform readonly image2D prev_temporal_exposure;
-layout(set = 0, binding = 13, rgba8) uniform readonly image2D base_color_a;
-layout(set = 0, binding = 14, rgba8) uniform readonly image2D material_rmxx;
 layout(set = 0, binding = 15, rgba16f) uniform readonly image2D heitz_poly_analytic_diffuse;
 layout(set = 0, binding = 16, rgba16f) uniform readonly image2D heitz_point_analytic_diffuse;
 layout(set = 0, binding = 17, rgba16f) uniform readonly image2D heitz_poly_analytic_specular;
@@ -40,15 +38,14 @@ void main() {
 	imageStore(out_heitz_encoded_ud, p, vec4(heitzFilterEncode(ud), encoded_us.y));
 	imageStore(out_heitz_encoded_ss, p, vec4(heitzFilterEncode(ss), encoded_us.z));
 
-	const vec3 diffuse_color = SRGBtoLINEAR(imageLoad(base_color_a, p).rgb)
-		* (1.0 - imageLoad(material_rmxx, p).g);
-	const vec3 ad = (imageLoad(heitz_poly_analytic_diffuse, p).rgb
-		+ imageLoad(heitz_point_analytic_diffuse, p).rgb) * diffuse_color;
+	const vec3 ad = imageLoad(heitz_poly_analytic_diffuse, p).rgb
+		+ imageLoad(heitz_point_analytic_diffuse, p).rgb;
 	const vec3 as = imageLoad(heitz_poly_analytic_specular, p).rgb
 		+ imageLoad(heitz_point_analytic_specular, p).rgb;
 	const float exposure = readAutoExposure(res) * imageLoad(legacy_blend, p).a;
-	// Match the compositor's exposure and transfer curve. Keep lobes separate so
-	// their noise cannot cancel. Other lighting is deliberately not blurred here.
+	// Estimate shadow noise independently of surface color: material edges are
+	// not visibility noise and must not change the shadow filter footprint.
+	// Keep exposure and separate lobes so visible noise still drives filtering.
 	const vec3 pd = LINEARtoSRGB(max(exposure * ad * heitzRatio(sd, ud), vec3(0.0)));
 	const vec3 ps = LINEARtoSRGB(max(exposure * as * heitzRatio(ss, us), vec3(0.0)));
 	imageStore(out_heitz_perceptual_diffuse, p, vec4(clamp(pd, 0.0, 1.0), 0.0));

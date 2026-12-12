@@ -8,17 +8,18 @@ and their branch-local images, including history, are absent from that graph.
   Heitz noise, noise smoothing, horizontal and vertical shadow filters. Preparation
   encodes the correlated estimates once per pixel, outside the filter tap loops.
   The noise estimator reads separate diffuse/specular lighting signals with
-  analytic illumination, diffuse material color, revealage, the compositor's
+  analytic illumination, revealage, the compositor's
   previous-frame exposure and sRGB output curve applied. Values are clamped to
   the visible [0,1] range for noise estimation only. Thus shadow noise revealed
   by increased exposure increases the filter footprint. Other lighting/emissive
   contributions are omitted from this visibility approximation; shading changes
   can also increase the estimated noise, but analytic shading is never blurred.
+  Material color is excluded so texture edges do not alter the shadow footprint.
   Along each valid line segment, the noise estimator subtracts the gradient
   variation explained by a single transition. A 3x3 box average smooths the
   remaining noise estimate, and the Gaussian sigma scales linearly with it.
   The vertical filter reprojects and accumulates the normalized shadowed and
-  unshadowed estimates in linear space for each lobe, with up to eight frames of
+  unshadowed estimates in linear space for each lobe, with up to four frames of
   effective history. A surface-validated bilinear footprint and a current-frame
   shadow range reduce stale history. The resulting ratio modulates current
   analytic lighting at the center pixel.
