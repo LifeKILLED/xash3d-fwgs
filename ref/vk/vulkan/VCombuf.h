@@ -4,6 +4,9 @@
 #include "std/arrays.h"
 #include "std/profiler.h"
 
+// Both RT pipeline variants may be registered during a live switch.
+#define VK_MAX_GPU_SCOPES 128
+
 typedef struct vk_combuf_s {
 	VkCommandBuffer cmdbuf;
 } vk_combuf_t;
