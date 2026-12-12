@@ -22,7 +22,10 @@ and their branch-local images, including history, are absent from that graph.
   unshadowed estimates in linear space for each lobe, with up to four frames of
   effective history. A surface-validated bilinear footprint and a current-frame
   shadow range reduce stale history. The resulting ratio modulates current
-  analytic lighting at the center pixel.
+  analytic lighting at the center pixel. Specular visibility samples use each
+  light's analytic LTC contribution as their weight, keeping colored lights
+  consistent with the final sum. This approximates specular-weighted penumbrae
+  with area-averaged visibility.
 - Projected direct: `rt_projected_sampling 1` uses projected solid angle for
   polygon lights and stochastic visible-disc sampling for point lights. It
   re-evaluates one history donor per `3×3` block with the donor's original random

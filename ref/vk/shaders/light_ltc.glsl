@@ -60,6 +60,9 @@ float ltcContourIntegral(vec3 sum) {
 #ifdef HEITZ_SHADOWS
 // Heitz, Hill & McGuire 2018: correlated stochastic S_N and U_N,
 // with a separate deterministic LTC U. Only primary direct lighting uses these.
+// Specular visibility is weighted by each light's analytic LTC contribution.
+// This estimates area-averaged visibility: it avoids mismatched per-light BRDF
+// weights, at the cost of approximating specular-weighted penumbrae.
 vec3 heitz_analytic_diffuse = vec3(0.0), heitz_analytic_specular = vec3(0.0);
 vec3 heitz_unshadowed_diffuse = vec3(0.0), heitz_unshadowed_specular = vec3(0.0);
 
@@ -157,7 +160,7 @@ void accumulatePolygonLightLtc(PolygonLight poly, vec3 P, vec3 N, vec3 V,
 	const vec3 sample_weight = poly.emissive * area * max(0.0, -dot(poly.plane.xyz, L))
 		/ (shadow_dist * shadow_dist);
 	accumulateHeitz(analytic_diffuse, analytic_specular,
-		sample_diffuse * sample_weight, sample_specular * sample_weight,
+		sample_diffuse * sample_weight, analytic_specular,
 		!shadowed(P, L, shadow_dist), diffuse, specular);
 #else
 	diffuse += analytic_diffuse;
@@ -250,7 +253,7 @@ void accumulatePointLightLtc(PointLight light, vec3 P, vec3 N, vec3 V,
 	const bool visible = environment ? !shadowedSky(P, shadow_direction)
 		: !shadowed(P, shadow_direction, distance + shadow_offset_fudge);
 	accumulateHeitz(analytic_diffuse, analytic_specular,
-		sample_diffuse * sample_weight, sample_specular * sample_weight, visible, diffuse, specular);
+		sample_diffuse * sample_weight, analytic_specular, visible, diffuse, specular);
 #else
 	diffuse += analytic_diffuse;
 	specular += analytic_specular;
