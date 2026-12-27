@@ -32,7 +32,11 @@ float cross2(vec2 a, vec2 b) {
 // Clamped samples would sit exactly on a polygon edge; nudge them this far
 // (world units, same scale as the normal offset in lightcacheSurface) toward
 // the polygon interior so cached positions are strictly inside the surface.
-const float LC_EDGE_INSET = 0.001;
+// Keep it well above the float32 ULP of typical map coordinates (~0.001 at
+// 8192, ~0.002 at 16384), otherwise the inset rounds away and the sample
+// stays exactly on the edge. Still negligible versus one LM texel in world
+// units (sample_size >= 1), so it does not distort the baked lighting.
+const float LC_EDGE_INSET = 0.1;
 
 // True barycentric coordinates of p; inside reports whether p falls in the triangle.
 vec3 barycentric(vec2 p, vec2 a, vec2 b, vec2 c, out bool inside) {
