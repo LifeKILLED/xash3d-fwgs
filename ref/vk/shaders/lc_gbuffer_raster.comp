@@ -29,6 +29,27 @@ float cross2(vec2 a, vec2 b) {
     return a.x * b.y - a.y * b.x;
 }
 
+// Clamped samples would sit exactly on a polygon edge; nudge them this far
+// (world units, same scale as the normal offset in lightcacheSurface) toward
+// the polygon interior so cached positions are strictly inside the surface.
+const float LC_EDGE_INSET = 0.001;
+
+// True barycentric coordinates of p; inside reports whether p falls in the triangle.
+vec3 barycentric(vec2 p, vec2 a, vec2 b, vec2 c, out bool inside) {
+    float area = cross2(b - a, c - a);
+
+    if (abs(area) < 1e-10) {
+        inside = false;
+        return vec3(-1);
+    }
+
+    vec3 bary = vec3(cross2(b - p, c - p), cross2(c - p, a - p), cross2(a - p, b - p)) / area;
+    inside = all(greaterThanEqual(bary, vec3(0)));
+
+    return bary;
+}
+
+// Closest point of the triangle to p, used when the texel center misses the polygon.
 vec3 closestBarycentric(vec2 p, vec2 a, vec2 b, vec2 c) {
     float area = cross2(b - a, c - a);
     vec3 bary = vec3(cross2(b - p, c - p), cross2(c - p, a - p), cross2(a - p, b - p)) / area;
@@ -76,7 +97,17 @@ void rasterizeTexel(LightcacheSurface k, uint id, ivec2 pix) {
             continue;
         }
 
-        vec3 bary = closestBarycentric(sample_position, u, v, w);
+        // Exact test first: a texel center inside the polygon keeps its exact
+        // surface position. Centers that miss it are clamped to the closest
+        // polygon point; seams usually pass near texel centers, so the clamping
+        // error stays small.
+        bool inside;
+        vec3 bary = barycentric(sample_position, u, v, w, inside);
+
+        if (!inside) {
+            bary = closestBarycentric(sample_position, u, v, w);
+        }
+
         vec2 delta = u * bary.x + v * bary.y + w * bary.z - sample_position;
         vec3 n = cross(b.pos - a.pos, c.pos - a.pos);
 
@@ -91,7 +122,20 @@ void rasterizeTexel(LightcacheSurface k, uint id, ivec2 pix) {
             n = -n;
         }
 
-        position = vec4(a.pos * bary.x + b.pos * bary.y + c.pos * bary.z, float(id + 1u));
+        vec3 q = a.pos * bary.x + b.pos * bary.y + c.pos * bary.z;
+
+        if (!inside) {
+            // Push the clamped sample into the polygon interior. The centroid
+            // lies inside for a convex triangle, so this direction always is.
+            vec3 dir = (a.pos + b.pos + c.pos) / 3.0 - q;
+            float len = length(dir);
+
+            if (len > 1e-8) {
+                q += dir / len * LC_EDGE_INSET;
+            }
+        }
+
+        position = vec4(q, float(id + 1u));
         normal = vec4(normalize(n), float(k.brush));
     }
 
@@ -138,7 +182,7 @@ void main() {
             continue;
         }
 
-        // Cover every texel addressed by this surface's UVs, including its boundary.
+        // Walk every texel addressed by this surface's UVs, including its boundary.
         // At LM resolution these rectangles belong to separate atlas allocations.
         ivec2 first = max(ivec2(floor(lo)), ivec2(0));
         ivec2 last = min(ivec2(floor(hi)), imageSize(out_lc_local_position) - 1);
